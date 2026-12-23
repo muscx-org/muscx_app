@@ -7,6 +7,9 @@ android {
     namespace = "com.muscx.player"
     compileSdk = 37
 
+    val buildingBundle =
+        gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) }
+
     defaultConfig {
         applicationId = "com.muscx.player"
         minSdk = 26
@@ -16,8 +19,10 @@ android {
         resValue("string", "app_name", "muscx")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
+        if (buildingBundle) {
+            ndk {
+                abiFilters += listOf("arm64-v8a", "x86_64")
+            }
         }
     }
 
@@ -30,6 +35,25 @@ android {
             applicationIdSuffix = ".native"
             versionNameSuffix = "-native"
             resValue("string", "app_name", "muscx Native")
+        }
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+        }
+    }
+
+    if (!buildingBundle) {
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("arm64-v8a", "x86_64")
+                isUniversalApk = false
+            }
         }
     }
 

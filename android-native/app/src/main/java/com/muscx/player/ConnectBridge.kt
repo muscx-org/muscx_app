@@ -29,6 +29,10 @@ class ConnectBridge(private val onEvent: (FfiConnectEvent) -> Unit) {
     private val http = OkHttpClient.Builder().pingInterval(15, TimeUnit.SECONDS).build()
     private var socket: WebSocket? = null
     private var connection = 0L
+    private var targetUrl: String? = null
+    private var wantsConnected = false
+    private var reconnectDelayMs = INITIAL_RECONNECT_MS
+    private var reconnectRunnable: Runnable? = null
     private val queued = AtomicInteger()
     private val _state = MutableStateFlow(ConnectUiState())
     val state: StateFlow<ConnectUiState> = _state.asStateFlow()
@@ -40,14 +44,22 @@ class ConnectBridge(private val onEvent: (FfiConnectEvent) -> Unit) {
     fun incomingIsCurrent(id: String) = core.incomingIsCurrent(id)
 
     fun connect(url: String) {
+        val trimmed = url.trim()
         disconnect(notify = false)
         val request = runCatching {
-            Request.Builder().url(url.trim()).build()
+            Request.Builder().url(trimmed).build()
         }
             .getOrElse {
                 _state.value = ConnectUiState(status = "Enter a valid relay WebSocket URL")
                 return
             }
+        targetUrl = trimmed
+        wantsConnected = true
+        reconnectDelayMs = INITIAL_RECONNECT_MS
+        openSocket(request)
+    }
+
+    private fun openSocket(request: Request) {
         val id = ++connection
         _state.value = ConnectUiState(status = "Connecting…")
         socket =
@@ -70,6 +82,7 @@ class ConnectBridge(private val onEvent: (FfiConnectEvent) -> Unit) {
                                 closed(id)
                                 return@post
                             }
+                            reconnectDelayMs = INITIAL_RECONNECT_MS
                             _state.value = ConnectUiState(true, "Connected to relay")
                         }
                     }
@@ -120,11 +133,30 @@ class ConnectBridge(private val onEvent: (FfiConnectEvent) -> Unit) {
         if (id != connection) return
         socket = null
         runCatching { core.disconnected() }
-        _state.value = ConnectUiState(status = "Relay disconnected")
+        if (wantsConnected && !targetUrl.isNullOrBlank()) {
+            val delayMs = reconnectDelayMs
+            reconnectDelayMs = (reconnectDelayMs * 2L).coerceAtMost(MAX_RECONNECT_MS)
+            _state.value = ConnectUiState(status = "Disconnected · retrying in ${delayMs / 1000}s")
+            val retryUrl = targetUrl!!
+            reconnectRunnable?.let { main.removeCallbacks(it) }
+            reconnectRunnable =
+                Runnable {
+                    if (!wantsConnected || id != connection) return@Runnable
+                    val req = runCatching { Request.Builder().url(retryUrl).build() }.getOrNull()
+                    if (req != null) openSocket(req)
+                }
+            main.postDelayed(reconnectRunnable!!, delayMs)
+        } else {
+            _state.value = ConnectUiState(status = "Relay disconnected")
+        }
         onEvent(FfiConnectEvent.Error("Relay disconnected. Pending handoffs remain paused."))
     }
 
     fun disconnect(notify: Boolean = true) {
+        wantsConnected = false
+        reconnectRunnable?.let { main.removeCallbacks(it) }
+        reconnectRunnable = null
+        reconnectDelayMs = INITIAL_RECONNECT_MS
         connection++
         val old = socket
         socket = null
@@ -209,5 +241,10 @@ class ConnectBridge(private val onEvent: (FfiConnectEvent) -> Unit) {
         disconnect(notify = false)
         http.connectionPool.evictAll()
         http.dispatcher.executorService.shutdown()
+    }
+
+    companion object {
+        private const val INITIAL_RECONNECT_MS = 2_000L
+        private const val MAX_RECONNECT_MS = 30_000L
     }
 }

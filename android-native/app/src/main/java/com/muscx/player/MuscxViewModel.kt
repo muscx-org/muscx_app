@@ -166,6 +166,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
     )
 
     private val sessionStore = SessionStore(context.applicationContext)
+    private val relayPrefs = RelayPrefs(context.applicationContext)
     private val coverDiskCache = CoverDiskCache(context.applicationContext)
     private val queueStore = QueueStore(context.applicationContext)
     private var localQueueRestored = false
@@ -210,6 +211,9 @@ class MuscxViewModel(context: Context) : ViewModel() {
         }
 
     init {
+        relayPrefs.loadUrl()?.let { savedUrl ->
+            _ui.value = _ui.value.copy(relayUrl = savedUrl)
+        }
         controllerFuture.addListener(
             {
                 runCatching { controllerFuture.get() }
@@ -1696,6 +1700,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
 
     fun setRelayUrl(url: String) {
         _ui.value = _ui.value.copy(relayUrl = url)
+        relayPrefs.saveUrl(url)
     }
 
     fun saveRemoteQueue(silent: Boolean = false) {
