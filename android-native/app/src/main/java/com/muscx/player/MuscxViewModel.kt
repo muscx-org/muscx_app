@@ -3,6 +3,9 @@ package com.muscx.player
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Bundle
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -13,6 +16,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
+import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -61,6 +65,7 @@ enum class LibraryKind(val label: String) {
     Artists("Artists"),
     Albums("Albums"),
     Songs("Songs"),
+    Downloads("Downloads"),
     Favorites("Favorites"),
 }
 
@@ -119,6 +124,13 @@ data class PlayerUiState(
     val shuffle: Boolean = false,
     val repeat: String = "off",
     val volume: Int = 75,
+    val replayGainMode: String = "album",
+    val wifiQuality: StreamQuality = StreamQuality.RAW,
+    val cellularQuality: StreamQuality = StreamQuality.OPUS_192,
+    val downloadedIds: Set<String> = emptySet(),
+    val downloadedTracks: List<FfiTrack> = emptyList(),
+    val downloadingIds: Set<String> = emptySet(),
+    val downloadsTotalBytes: Long = 0L,
     val tab: AppTab = AppTab.Home,
     val previousTab: AppTab = AppTab.Home,
     val relayUrl: String = "ws://127.0.0.1:8787/ws?room=test",
@@ -167,6 +179,8 @@ class MuscxViewModel(context: Context) : ViewModel() {
 
     private val sessionStore = SessionStore(context.applicationContext)
     private val relayPrefs = RelayPrefs(context.applicationContext)
+    private val audioPrefs = AudioPrefs(context.applicationContext)
+    private val downloadStore = DownloadStore(context.applicationContext)
     private val coverDiskCache = CoverDiskCache(context.applicationContext)
     private val queueStore = QueueStore(context.applicationContext)
     private var localQueueRestored = false
@@ -211,9 +225,16 @@ class MuscxViewModel(context: Context) : ViewModel() {
         }
 
     init {
+        _ui.value =
+            _ui.value.copy(
+                replayGainMode = audioPrefs.replayGainMode,
+                wifiQuality = audioPrefs.wifiQuality,
+                cellularQuality = audioPrefs.cellularQuality,
+            )
         relayPrefs.loadUrl()?.let { savedUrl ->
             _ui.value = _ui.value.copy(relayUrl = savedUrl)
         }
+        refreshDownloadsState()
         controllerFuture.addListener(
             {
                 runCatching { controllerFuture.get() }
@@ -550,6 +571,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
         coverBytesCache.evictAll()
         coverDiskCache.clear()
         queueStore.clear()
+        downloadStore.clear()
         localQueueRestored = false
         failedCovers.clear()
         scrobbleNowPlayingKey = null
@@ -1269,6 +1291,218 @@ class MuscxViewModel(context: Context) : ViewModel() {
             }
     }
 
+    fun setReplayGainMode(mode: String) {
+        val safe = if (mode in listOf("album", "track", "off")) mode else "album"
+        audioPrefs.replayGainMode = safe
+        _ui.value = _ui.value.copy(replayGainMode = safe)
+        val args = Bundle().apply { putString(MuscxPlaybackService.ARG_MODE, safe) }
+        controller?.sendCustomCommand(
+            SessionCommand(MuscxPlaybackService.CMD_SET_REPLAYGAIN, Bundle.EMPTY),
+            args,
+        )
+    }
+
+    fun setWifiQuality(quality: StreamQuality) {
+        audioPrefs.wifiQuality = quality
+        _ui.value = _ui.value.copy(wifiQuality = quality)
+    }
+
+    fun setCellularQuality(quality: StreamQuality) {
+        audioPrefs.cellularQuality = quality
+        _ui.value = _ui.value.copy(cellularQuality = quality)
+    }
+
+    private fun activeStreamQuality(): StreamQuality {
+        val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        val onCellular =
+            caps != null &&
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) &&
+                !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        return if (onCellular) audioPrefs.cellularQuality else audioPrefs.wifiQuality
+    }
+
+    fun refreshDownloadsState() {
+        scope.launch(Dispatchers.IO) {
+            val list = downloadStore.listTracks()
+            val total = downloadStore.totalBytes()
+            _ui.value =
+                _ui.value.copy(
+                    downloadedTracks = list,
+                    downloadedIds = list.map { it.id }.toSet(),
+                    downloadsTotalBytes = total,
+                )
+        }
+    }
+
+    fun downloadTrack(track: FfiTrack) {
+        val c = client ?: run {
+            toast("Connect to a server first", true)
+            return
+        }
+        if (track.id in _ui.value.downloadedIds || track.id in _ui.value.downloadingIds) return
+        _ui.value = _ui.value.copy(downloadingIds = _ui.value.downloadingIds + track.id)
+        toast("Downloading \"${track.title}\"…", false)
+        requests.scope.launch {
+            val result = requests.io {
+                runCatching {
+                    val url = c.downloadUrl(track.id)
+                    downloadStore.download(track, url).getOrThrow()
+                }
+            }
+            _ui.value = _ui.value.copy(downloadingIds = _ui.value.downloadingIds - track.id)
+            result
+                .onSuccess {
+                    refreshDownloadsState()
+                    toast("Downloaded \"${track.title}\"", false)
+                }
+                .onFailure { err ->
+                    toast(err.message ?: "Download failed", true)
+                }
+        }
+    }
+
+    fun downloadTracks(tracks: List<FfiTrack>, label: String) {
+        val c = client ?: run {
+            toast("Connect to a server first", true)
+            return
+        }
+        val pending = tracks.filter { it.id !in _ui.value.downloadedIds && it.id !in _ui.value.downloadingIds }
+        if (pending.isEmpty()) {
+            toast("$label is already downloaded", false)
+            return
+        }
+        _ui.value = _ui.value.copy(downloadingIds = _ui.value.downloadingIds + pending.map { it.id })
+        toast("Downloading ${pending.size} tracks…", false)
+        requests.scope.launch {
+            var ok = 0
+            var failed = 0
+            requests.io {
+                pending.forEach { tr ->
+                    val res = runCatching {
+                        val url = c.downloadUrl(tr.id)
+                        downloadStore.download(tr, url).getOrThrow()
+                    }
+                    if (res.isSuccess) ok++ else failed++
+                }
+            }
+            _ui.value = _ui.value.copy(downloadingIds = _ui.value.downloadingIds - pending.map { it.id }.toSet())
+            refreshDownloadsState()
+            val msg =
+                if (failed == 0) "Downloaded $ok tracks from $label"
+                else "Downloaded $ok tracks ($failed failed)"
+            toast(msg, failed > 0 && ok == 0)
+        }
+    }
+
+    fun removeDownload(trackId: String) {
+        scope.launch(Dispatchers.IO) {
+            downloadStore.remove(trackId)
+            refreshDownloadsState()
+        }
+        toast("Removed download", false)
+    }
+
+    fun clearAllDownloads() {
+        scope.launch(Dispatchers.IO) {
+            downloadStore.clear()
+            refreshDownloadsState()
+        }
+        toast("Cleared all downloads", false)
+    }
+
+    fun createPlaylist(name: String, initialSongIds: List<String> = emptyList()) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) {
+            toast("Enter a playlist name", true)
+            return
+        }
+        val c = client ?: return
+        requests.scope.launch {
+            val result = requests.io {
+                runCatching {
+                    val created = c.createPlaylist(trimmed, initialSongIds)
+                    val refreshed = runCatching { c.library().playlists }.getOrNull()
+                    created to refreshed
+                }
+            }
+            result
+                .onSuccess { (created, refreshed) ->
+                    val updatedList =
+                        refreshed ?: (_ui.value.playlists + created).distinctBy { it.id }
+                    _ui.value = _ui.value.copy(playlists = updatedList)
+                    toast("Created playlist \"$trimmed\"", false)
+                }
+                .onFailure { err ->
+                    toast(err.message ?: "Could not create playlist", true)
+                }
+        }
+    }
+
+    fun renamePlaylist(playlistId: String, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) {
+            toast("Enter a playlist name", true)
+            return
+        }
+        val c = client ?: return
+        requests.scope.launch {
+            val result = requests.io {
+                runCatching {
+                    c.updatePlaylist(
+                        playlistId = playlistId,
+                        name = trimmed,
+                        comment = null,
+                        public = null,
+                        songIdsToAdd = emptyList(),
+                        songIndicesToRemove = emptyList(),
+                    )
+                    c.playlist(playlistId)
+                }
+            }
+            result
+                .onSuccess { updated ->
+                    _ui.value =
+                        _ui.value.copy(
+                            selectedPlaylist =
+                                if (_ui.value.selectedPlaylist?.id == playlistId) updated
+                                else _ui.value.selectedPlaylist,
+                            playlists =
+                                _ui.value.playlists.map {
+                                    if (it.id == playlistId) it.copy(name = trimmed) else it
+                                },
+                        )
+                    toast("Renamed playlist to \"$trimmed\"", false)
+                }
+                .onFailure { err ->
+                    toast(err.message ?: "Could not rename playlist", true)
+                }
+        }
+    }
+
+    fun deletePlaylist(playlistId: String, playlistName: String) {
+        val c = client ?: return
+        requests.scope.launch {
+            val result = requests.io { runCatching { c.deletePlaylist(playlistId) } }
+            result
+                .onSuccess {
+                    _ui.value =
+                        _ui.value.copy(
+                            playlists = _ui.value.playlists.filterNot { it.id == playlistId },
+                            selectedPlaylist =
+                                if (_ui.value.selectedPlaylist?.id == playlistId) null
+                                else _ui.value.selectedPlaylist,
+                        )
+                    toast("Deleted \"$playlistName\"", false)
+                    if (_ui.value.tab == AppTab.PlaylistDetail) navigateBack()
+                }
+                .onFailure { err ->
+                    toast(err.message ?: "Could not delete playlist", true)
+                }
+        }
+    }
+
     fun setVolume(volume: Int) {
         val v = volume.coerceIn(0, 100)
         controller?.volume = v / 100f
@@ -1445,7 +1679,6 @@ class MuscxViewModel(context: Context) : ViewModel() {
     }
 
     private fun mediaItem(track: FfiTrack, artworkBytes: ByteArray? = null): MediaItem {
-        val c = client ?: error("Connect to a server first")
         val cachedBytes = artworkBytes ?: track.coverArt.takeIf { it.isNotBlank() }?.let { coverBytesCache.get(it) }
         val meta =
             MediaMetadata.Builder()
@@ -1458,9 +1691,17 @@ class MuscxViewModel(context: Context) : ViewModel() {
                     }
                 }
                 .build()
+        val localUri = downloadStore.localUri(track.id)
+        val uri =
+            localUri
+                ?: run {
+                    val clientRef = client ?: error("Connect to a server first")
+                    val q = activeStreamQuality()
+                    android.net.Uri.parse(clientRef.streamUrl(track.id, q.format, q.maxBitRate))
+                }
         return MediaItem.Builder()
             .setMediaId(track.id)
-            .setUri(c.streamUrl(track.id, "raw", 0u))
+            .setUri(uri)
             .setMediaMetadata(meta)
             .build()
     }

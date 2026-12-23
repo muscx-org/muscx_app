@@ -121,6 +121,8 @@ fun LibraryHubScreen(
         ((LocalConfiguration.current.screenWidthDp - 40 - (columns - 1) * 16).toFloat() / columns)
             .dp
     var options by remember { mutableStateOf(false) }
+    var showCreatePlaylist by remember { mutableStateOf(false) }
+    var newPlaylistName by remember { mutableStateOf("") }
     PullToRefreshBox(
         isRefreshing = ui.refreshing,
         onRefresh = { vm.refreshLibrary() },
@@ -150,10 +152,25 @@ fun LibraryHubScreen(
                                 onDismissRequest = { options = false },
                             ) {
                                 DropdownMenuItem(
+                                    text = { Text("New playlist") },
+                                    onClick = {
+                                        options = false
+                                        newPlaylistName = ""
+                                        showCreatePlaylist = true
+                                    },
+                                )
+                                DropdownMenuItem(
                                     text = { Text("Favorites") },
                                     onClick = {
                                         options = false
                                         vm.openCollection(LibraryKind.Favorites)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Downloads") },
+                                    onClick = {
+                                        options = false
+                                        vm.openCollection(LibraryKind.Downloads)
                                     },
                                 )
                                 DropdownMenuItem(
@@ -178,9 +195,18 @@ fun LibraryHubScreen(
                             Triple(LibraryKind.Artists, R.drawable.ic_mic, "Artists"),
                             Triple(LibraryKind.Albums, R.drawable.ic_album, "Albums"),
                             Triple(LibraryKind.Songs, R.drawable.ic_music_note, "Songs"),
+                            Triple(LibraryKind.Downloads, R.drawable.ic_download, "Downloads"),
                         )
                         .forEach { (kind, icon, label) ->
-                            LibraryLink(label, icon = icon) { vm.openCollection(kind) }
+                            val detail =
+                                if (kind == LibraryKind.Downloads && ui.downloadedTracks.isNotEmpty()) {
+                                    "${ui.downloadedTracks.size} tracks · ${formatBytes(ui.downloadsTotalBytes)}"
+                                } else {
+                                    null
+                                }
+                            LibraryLink(label, detail = detail, icon = icon) {
+                                vm.openCollection(kind)
+                            }
                         }
                 }
                 if (ui.serverName != null) SectionHeader("Recently added")
@@ -217,6 +243,44 @@ fun LibraryHubScreen(
         }
     }
     }
+    if (showCreatePlaylist) {
+        AlertDialog(
+            onDismissRequest = { showCreatePlaylist = false },
+            containerColor = MuscxColors.SurfaceContainerHigh,
+            title = { Text("New playlist") },
+            text = {
+                OutlinedTextField(
+                    value = newPlaylistName,
+                    onValueChange = { newPlaylistName = it },
+                    label = { Text("Playlist name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        vm.createPlaylist(newPlaylistName)
+                        showCreatePlaylist = false
+                    }
+                ) {
+                    Text("Create", color = MuscxColors.Tertiary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreatePlaylist = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+}
+
+private fun formatBytes(bytes: Long): String {
+    val mb = bytes / (1024.0 * 1024.0)
+    return if (mb >= 1024.0) "%.1f GB".format(mb / 1024.0)
+    else if (mb >= 1.0) "%.1f MB".format(mb)
+    else "${bytes / 1024L} KB"
 }
 
 @Composable
@@ -234,11 +298,34 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
     val width =
         ((LocalConfiguration.current.screenWidthDp - 40 - (columns - 1) * 16).toFloat() / columns)
             .dp
+    var showCreatePlaylist by remember { mutableStateOf(false) }
+    var newPlaylistName by remember { mutableStateOf("") }
     Column(
         Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(top = 20.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        PageHeading(ui.collectionKind.label, { vm.navigateBack() })
+        PageHeading(
+            ui.collectionKind.label,
+            { vm.navigateBack() },
+            trailing = {
+                when (ui.collectionKind) {
+                    LibraryKind.Playlists -> {
+                        CircleIconButton(R.drawable.ic_add, "New playlist", {
+                            newPlaylistName = ""
+                            showCreatePlaylist = true
+                        })
+                    }
+                    LibraryKind.Downloads -> {
+                        if (ui.downloadedTracks.isNotEmpty()) {
+                            TextButton(onClick = { vm.clearAllDownloads() }) {
+                                Text("Clear all", color = MuscxColors.Error)
+                            }
+                        }
+                    }
+                    else -> {}
+                }
+            },
+        )
         TextField(
             value = ui.collectionQuery,
             onValueChange = { vm.updateCollectionQuery(it) },
@@ -254,7 +341,7 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
                     unfocusedIndicatorColor = Color.Transparent,
                 ),
         )
-        if (ui.serverName == null) {
+        if (ui.serverName == null && ui.collectionKind != LibraryKind.Downloads) {
             EmptyCollection(
                 "Your collection starts here",
                 "Connect your music server to explore this collection.",
@@ -307,6 +394,50 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
                         }
                     }
                 }
+            LibraryKind.Downloads -> {
+                val downloaded = ui.downloadedTracks.filter { matches(it.title) || matches(it.artist) }
+                LazyColumn(
+                    contentPadding = PaddingValues(bottom = 200.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(downloaded, key = { "dl-${it.id}" }) { track ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.weight(1f)) {
+                                TrackRow(
+                                    vm,
+                                    track,
+                                    null,
+                                    ui.currentTrack?.id == track.id,
+                                    true,
+                                    onClick = {
+                                        vm.playTracks(downloaded, downloaded.indexOf(track))
+                                    },
+                                )
+                            }
+                            IconButton(onClick = { vm.removeDownload(track.id) }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_delete),
+                                    contentDescription = "Remove download",
+                                    tint = MuscxColors.OnSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                    if (downloaded.isEmpty()) {
+                        item {
+                            EmptyCollection(
+                                "No downloads yet",
+                                "Download songs, albums, or playlists from their menu for offline playback.",
+                                vm,
+                            )
+                        }
+                    }
+                }
+            }
             LibraryKind.Songs,
             LibraryKind.Favorites ->
                 LazyColumn(
@@ -354,6 +485,37 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
                         }
                 }
         }
+    }
+    if (showCreatePlaylist) {
+        AlertDialog(
+            onDismissRequest = { showCreatePlaylist = false },
+            containerColor = MuscxColors.SurfaceContainerHigh,
+            title = { Text("New playlist") },
+            text = {
+                OutlinedTextField(
+                    value = newPlaylistName,
+                    onValueChange = { newPlaylistName = it },
+                    label = { Text("Playlist name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        vm.createPlaylist(newPlaylistName)
+                        showCreatePlaylist = false
+                    }
+                ) {
+                    Text("Create", color = MuscxColors.Tertiary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreatePlaylist = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 }
 
@@ -446,6 +608,44 @@ fun SettingsScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiStat
             }
             LibraryLink("Repeat", ui.repeat.replaceFirstChar { it.uppercase() }) {
                 vm.cycleRepeat()
+            }
+            LibraryLink(
+                "ReplayGain",
+                when (ui.replayGainMode) {
+                    "album" -> "Album"
+                    "track" -> "Track"
+                    else -> "Off"
+                },
+            ) {
+                val next =
+                    when (ui.replayGainMode) {
+                        "album" -> "track"
+                        "track" -> "off"
+                        else -> "album"
+                    }
+                vm.setReplayGainMode(next)
+            }
+            LibraryLink("Wi-Fi streaming", ui.wifiQuality.label) {
+                val values = StreamQuality.entries
+                val next = values[(values.indexOf(ui.wifiQuality) + 1) % values.size]
+                vm.setWifiQuality(next)
+            }
+            LibraryLink("Mobile data streaming", ui.cellularQuality.label) {
+                val values = listOf(
+                    StreamQuality.OPUS_192,
+                    StreamQuality.OPUS_128,
+                    StreamQuality.MP3_320,
+                    StreamQuality.RAW,
+                )
+                val next = values[(values.indexOf(ui.cellularQuality) + 1) % values.size]
+                vm.setCellularQuality(next)
+            }
+            LibraryLink(
+                "Downloads",
+                if (ui.downloadedTracks.isEmpty()) "No offline tracks"
+                else "${ui.downloadedTracks.size} tracks · ${formatBytes(ui.downloadsTotalBytes)}",
+            ) {
+                vm.openCollection(LibraryKind.Downloads)
             }
             LibraryLink(
                 "Playback devices",

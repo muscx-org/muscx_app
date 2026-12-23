@@ -34,6 +34,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -48,6 +49,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -608,6 +610,9 @@ fun CollectionDetailScreen(
     val collapse = (scrollOffset / (heroPx * 0.72f)).coerceIn(0f, 1f)
     var menuOpen by remember { mutableStateOf(false) }
     var sheetTrack by remember { mutableStateOf<Pair<Int, FfiTrack>?>(null) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var renameText by remember { mutableStateOf("") }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize().background(shelfBackground)) {
         LazyColumn(
@@ -969,6 +974,41 @@ fun CollectionDetailScreen(
                                     vm.loadRemoteQueue()
                                 },
                             )
+                            if (tracks.isNotEmpty()) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (isPlaylist) "Download playlist" else "Download album",
+                                            color = MuscxColors.OnSurface,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        vm.downloadTracks(tracks, title.ifBlank { "collection" })
+                                    },
+                                )
+                            }
+                            if (isPlaylist && playlist != null) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text("Rename playlist", color = MuscxColors.OnSurface)
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        renameText = playlist.name
+                                        showRenameDialog = true
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text("Delete playlist", color = MuscxColors.Error)
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        showDeleteConfirm = true
+                                    },
+                                )
+                            }
                             if (!isPlaylist && album != null) {
                                 DropdownMenuItem(
                                     text = {
@@ -998,6 +1038,64 @@ fun CollectionDetailScreen(
                 playlistId = if (isPlaylist) playlist?.id else null,
                 playlistIndex = if (isPlaylist) rowIndex else null,
                 onDismiss = { sheetTrack = null },
+            )
+        }
+
+        if (showRenameDialog && isPlaylist && playlist != null) {
+            AlertDialog(
+                onDismissRequest = { showRenameDialog = false },
+                containerColor = MuscxColors.SurfaceContainerHigh,
+                title = { Text("Rename playlist") },
+                text = {
+                    OutlinedTextField(
+                        value = renameText,
+                        onValueChange = { renameText = it },
+                        label = { Text("Playlist name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            vm.renamePlaylist(playlist.id, renameText)
+                            showRenameDialog = false
+                        }
+                    ) {
+                        Text("Save", color = MuscxColors.Tertiary)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showRenameDialog = false }) {
+                        Text("Cancel")
+                    }
+                },
+            )
+        }
+
+        if (showDeleteConfirm && isPlaylist && playlist != null) {
+            AlertDialog(
+                onDismissRequest = { showDeleteConfirm = false },
+                containerColor = MuscxColors.SurfaceContainerHigh,
+                title = { Text("Delete playlist?") },
+                text = {
+                    Text("Remove \"${playlist.name}\" permanently from your server?")
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showDeleteConfirm = false
+                            vm.deletePlaylist(playlist.id, playlist.name)
+                        }
+                    ) {
+                        Text("Delete", color = MuscxColors.Error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteConfirm = false }) {
+                        Text("Cancel")
+                    }
+                },
             )
         }
     }
@@ -1116,6 +1214,20 @@ fun TrackOptionsSheet(
                 }
                 SheetActionRow(R.drawable.ic_queue_music, "Add to Queue") {
                     vm.addToQueue(track)
+                    onDismiss()
+                }
+                val isDownloaded = track.id in ui.downloadedIds
+                val isDownloading = track.id in ui.downloadingIds
+                SheetActionRow(
+                    if (isDownloaded) R.drawable.ic_download_done else R.drawable.ic_download,
+                    when {
+                        isDownloaded -> "Remove Download"
+                        isDownloading -> "Downloading…"
+                        else -> "Download for Offline"
+                    },
+                ) {
+                    if (isDownloaded) vm.removeDownload(track.id)
+                    else if (!isDownloading) vm.downloadTrack(track)
                     onDismiss()
                 }
                 SheetActionRow(R.drawable.ic_album, "Go to Album") {
