@@ -3231,6 +3231,21 @@ impl Muscx {
         col().max_w(px(920.)).gap_6().child(col().gap_2().child(heading("Settings",24.)).child(text("Server connection, audio output, appearance, and keyboard bindings.",13.,SECONDARY))).child(rule())
             .child(panel().child(row().justify_between().child(heading("Server connection",18.)).child(row().gap_2().child(self.button("switch-server","Switch server",Some("server"),false,cx,|s,_,cx|s.navigate(Page::Connect,cx))).child(self.button("sign-out","Sign out",None,false,cx,|s,_,cx|s.sign_out(cx)))))
                 .child(col().p_3().gap_2().bg(rgb(BG)).rounded(px(12.)).border_1().border_color(rgb(BORDER)).child(caption("PRIMARY SERVER",MUTED)).child(caption(self.server.as_ref().map(|s|s.name()).unwrap_or("No server connected".into()),TEXT)).child(caption(if self.server.is_some(){"● Connected · OpenSubsonic"}else{"● Demo mode · connect to stream your music"},if self.server.is_some(){GREEN}else{ORANGE}))))
+            .child(panel().child(row().justify_between().child(heading("Cross-device handoff",18.)).child(caption(format!("● {}", self.connect_status), if self.connect_connected { GREEN } else if self.relay_wants_connected { ORANGE } else { MUTED })))
+                .child(col().gap_2().child(text("Relay WebSocket URL",12.,SECONDARY)).child(field(&self.relay_url_input,cx)))
+                .child(row().gap_2()
+                    .child(self.button("relay-connect", if self.connect_connected { "Reconnect" } else { "Connect relay" }, Some("forward"), true, cx, |s, _, cx| s.connect_relay_from_input(cx)))
+                    .when(self.connect_connected || self.relay_wants_connected, |el| el.child(self.button("relay-disconnect", "Disconnect", None, false, cx, |s, _, cx| s.disconnect_relay(cx)))))
+                .when(self.connect_connected && !self.connect_session.other_devices().is_empty(), |el| {
+                    let devices = self.connect_session.other_devices();
+                    el.child(col().pt_2().gap_2().child(caption("AVAILABLE DEVICES", MUTED)).children(devices.into_iter().enumerate().map(|(idx, d)| {
+                        let id = d.device_id.clone();
+                        let playing = self.playing;
+                        let label = format!("Play on {} ({:?})", d.name, d.platform);
+                        self.button(("settings-handoff", idx), &label, Some("play"), false, cx, move |s, _, _| s.transfer_to_device(id.clone(), playing))
+                    })))
+                })
+                .child(text("Saved securely in the OS credential vault. Automatically reconnects with backoff if dropped.",12.,MUTED)))
             .child(panel().child(heading("Playback & audio",18.))
                 .child(self.settings_row("ReplayGain mode","Normalize loudness across albums or individual tracks.",self.button("gain",["Album gain","Track gain","Off"][self.gain as usize],Some("down"),false,cx,|s,_,_|{s.gain=(s.gain+1)%3;s.apply_audio_settings();})))
                 .child(self.settings_row("Streaming format","Choose the requested format for the next server stream.",self.button("transcode",["Original (FLAC)","Opus 192 kbps","MP3 320 kbps"][self.transcode as usize],Some("down"),false,cx,|s,_,_|s.transcode=(s.transcode+1)%3)))

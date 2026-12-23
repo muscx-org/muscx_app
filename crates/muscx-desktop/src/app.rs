@@ -106,6 +106,7 @@ pub struct Muscx {
     pub server_name: Entity<TextInput>,
     pub username: Entity<TextInput>,
     pub password: Entity<TextInput>,
+    pub relay_url_input: Entity<TextInput>,
     pub api_key: bool,
     pub focus: FocusHandle,
     pub server: Option<Server>,
@@ -142,6 +143,11 @@ pub struct Muscx {
     last_state_sent: Instant,
     pub connect_session: ConnectSession,
     pub connect_connected: bool,
+    pub connect_status: String,
+    pub relay_wants_connected: bool,
+    relay_target_url: Option<String>,
+    relay_retry_delay_secs: u64,
+    relay_retry_at: Option<Instant>,
     connect_client: Option<ConnectClient>,
     connect_rx: Option<mpsc::Receiver<ConnectTransportEvent>>,
     artist_requests: HashSet<String>,
@@ -180,6 +186,8 @@ impl Muscx {
         let server_name = cx.new(|cx| TextInput::new("My music library", false, cx));
         let username = cx.new(|cx| TextInput::new("Username", false, cx));
         let password = cx.new(|cx| TextInput::new("Password or API key", true, cx));
+        let relay_url_input =
+            cx.new(|cx| TextInput::new("ws://127.0.0.1:8787/ws?room=test", false, cx));
         cx.spawn(async move |view, cx| {
             loop {
                 cx.background_executor()
@@ -267,6 +275,7 @@ impl Muscx {
             server_name,
             username,
             password,
+            relay_url_input,
             api_key: false,
             focus: cx.focus_handle(),
             server: None,
@@ -313,6 +322,11 @@ impl Muscx {
                 },
             ),
             connect_connected: false,
+            connect_status: "Disconnected".into(),
+            relay_wants_connected: false,
+            relay_target_url: None,
+            relay_retry_delay_secs: 2,
+            relay_retry_at: None,
             connect_client: None,
             connect_rx: None,
             artist_requests: HashSet::new(),
@@ -328,7 +342,31 @@ impl Muscx {
         if let Ok(url) = std::env::var("MUSCX_RELAY_URL")
             && !url.trim().is_empty()
         {
-            state.connect_relay(url);
+            let trimmed = url.trim().to_owned();
+            state
+                .relay_url_input
+                .update(cx, |input, cx| input.set(&trimmed, cx));
+            state.connect_relay(trimmed);
+        } else {
+            let restore_relay = cx.read_credentials("muscx://relay-url");
+            cx.spawn(async move |view, cx| {
+                if let Ok(Some((_, bytes))) = restore_relay.await
+                    && let Ok(url) = String::from_utf8(bytes)
+                {
+                    let trimmed = url.trim().to_owned();
+                    if !trimmed.is_empty() {
+                        let _ = view.update(cx, |view, cx| {
+                            if !view.relay_wants_connected && !view.connect_connected {
+                                view.relay_url_input
+                                    .update(cx, |input, cx| input.set(&trimmed, cx));
+                                view.connect_relay(trimmed);
+                                cx.notify();
+                            }
+                        });
+                    }
+                }
+            })
+            .detach();
         }
         state
     }
@@ -663,6 +701,11 @@ impl Muscx {
         self.connect_client = None;
         self.connect_rx = None;
         self.connect_connected = false;
+        self.connect_status = "Disconnected".into();
+        self.relay_wants_connected = false;
+        self.relay_target_url = None;
+        self.relay_retry_at = None;
+        self.relay_retry_delay_secs = 2;
         self.connect_session = ConnectSession::new(
             self.connect_session.local_device_id.clone(),
             self.connect_session.local_name.clone(),
@@ -1047,6 +1090,9 @@ impl Muscx {
             match event {
                 ConnectTransportEvent::Connected => {
                     self.connect_connected = true;
+                    self.relay_retry_delay_secs = 2;
+                    self.relay_retry_at = None;
+                    self.connect_status = "Connected".into();
                     self.connect_session.connected();
                     self.last_state_sent = Instant::now();
                     self.message("Connected to handoff relay", false);
@@ -1061,6 +1107,14 @@ impl Muscx {
                     }
                     self.connect_client = None;
                     self.connect_rx = None;
+                    if self.relay_wants_connected && self.relay_target_url.is_some() {
+                        let delay = self.relay_retry_delay_secs;
+                        self.relay_retry_delay_secs = (delay * 2).min(30);
+                        self.relay_retry_at = Some(Instant::now() + Duration::from_secs(delay));
+                        self.connect_status = format!("Disconnected · retrying in {delay}s");
+                    } else {
+                        self.connect_status = "Disconnected".into();
+                    }
                     self.message(format!("Relay disconnected: {reason}"), true);
                 }
                 ConnectTransportEvent::Message(msg) => {
@@ -1147,6 +1201,16 @@ impl Muscx {
                     }
                 }
             }
+        }
+        if self.relay_wants_connected
+            && !self.connect_connected
+            && self.connect_client.is_none()
+            && self.relay_retry_at.is_some_and(|at| Instant::now() >= at)
+            && let Some(url) = self.relay_target_url.clone()
+        {
+            self.relay_retry_at = None;
+            self.connect_relay(url);
+            changed = true;
         }
         changed |= self.poll_audio_load();
         if self.connect_connected && self.last_state_sent.elapsed() > Duration::from_secs(1) {
@@ -1408,11 +1472,55 @@ impl Muscx {
         true
     }
     pub fn connect_relay(&mut self, url: String) {
+        let trimmed = url.trim().to_owned();
+        if trimmed.is_empty() {
+            self.message("Enter a relay WebSocket URL", true);
+            return;
+        }
         let (tx, rx) = mpsc::sync_channel(64);
         let register = self.connect_session.register_message();
-        self.connect_client = Some(ConnectClient::spawn(url, register, tx));
+        self.relay_target_url = Some(trimmed.clone());
+        self.relay_wants_connected = true;
+        self.relay_retry_at = None;
+        self.connect_status = "Connecting…".into();
+        self.connect_client = Some(ConnectClient::spawn(trimmed, register, tx));
         self.connect_rx = Some(rx);
         self.connect_connected = false;
+    }
+    pub fn connect_relay_from_input(&mut self, cx: &mut Context<Self>) {
+        let url = self.relay_url_input.read(cx).content.trim().to_owned();
+        if !url.starts_with("ws://") && !url.starts_with("wss://") {
+            self.message("Relay URL must start with ws:// or wss://", true);
+            return;
+        }
+        self.relay_retry_delay_secs = 2;
+        let bytes = url.as_bytes().to_vec();
+        let save = cx.write_credentials("muscx://relay-url", "muscx relay", &bytes);
+        cx.spawn(async move |_, _| {
+            let _ = save.await;
+        })
+        .detach();
+        self.connect_relay(url);
+        cx.notify();
+    }
+    pub fn disconnect_relay(&mut self, cx: &mut Context<Self>) {
+        self.relay_wants_connected = false;
+        self.relay_target_url = None;
+        self.relay_retry_at = None;
+        self.relay_retry_delay_secs = 2;
+        self.connect_client = None;
+        self.connect_rx = None;
+        self.connect_connected = false;
+        self.connect_status = "Disconnected".into();
+        self.connect_session.disconnected();
+        self.pending_claim = None;
+        let delete = cx.delete_credentials("muscx://relay-url");
+        cx.spawn(async move |_, _| {
+            let _ = delete.await;
+        })
+        .detach();
+        self.message("Disconnected from handoff relay", false);
+        cx.notify();
     }
     pub fn transfer_to_device(&mut self, target_device_id: String, autoplay: bool) {
         if !self.connect_connected
