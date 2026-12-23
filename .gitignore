@@ -1,0 +1,10 @@
+/target/
+/outputs/
+*.log
+/android-native/.gradle/
+/android-native/.kotlin/
+/android-native/build/
+/android-native/app/build/
+/android-native/local.properties
+/android-native/app/src/main/jniLibs/
+/.idea/

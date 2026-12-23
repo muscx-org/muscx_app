@@ -1,0 +1,287 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>muscx — Settings</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="73aed2f039ef5dd1===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#0F0F0F',
+        'surface-panel': '#141514',
+        'surface-elevated': '#1E1F1E',
+        'border': '#3B403C',
+        'on-surface': '#F4DECD',
+        'on-surface-secondary': '#9A9C8B',
+        'on-surface-muted': '#888E7B',
+        'primary': '#6FC3B5',
+        'on-primary': '#00201C',
+        'primary-container': '#003731',
+        'on-primary-container': '#9DF2E3',
+        'albums': '#7EC97E',
+        'on-albums': '#0B240B',
+        'artists': '#E28DC6',
+        'on-artists': '#2D0E23',
+        'playlists': '#EF934D',
+        'on-playlists': '#2E1400',
+        'metadata': '#71A1D6',
+        'on-metadata': '#0B1E33',
+        'error': '#F16E65',
+        'on-error': '#410002',
+        'error-container': '#2D1412',
+        'on-error-container': '#FFB4AB',
+      },
+      borderRadius: {
+        'xs': '2px',
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Mulish"', 'sans-serif'],
+        'headline': ['"Mulish"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'panel-toggle': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-toggle': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-toggle': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Mulish:wght@600;700&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary">
+  <div class="min-h-screen flex flex-col bg-surface">
+    <div class="flex-1 flex min-h-0">
+      <!-- Left Sidebar -->
+      <aside class="w-56 shrink-0 bg-surface-panel border-r border-border flex flex-col justify-between min-h-screen">
+        <div class="flex flex-col">
+          <div class="h-14 px-gutter-lg flex items-center justify-between border-b border-border">
+            <a href="../home/Home.html" class="flex items-center gap-gutter-sm px-1">
+              <span class="w-2.5 h-2.5 rounded-xs bg-primary inline-block" aria-hidden="true"></span>
+              <span class="font-headline text-headline-md text-on-surface tracking-tight">muscx</span>
+            </a>
+            <span class="font-mono text-mono-sm text-on-surface-muted">v0.9</span>
+          </div>
+          <nav aria-label="Library navigation" class="p-gutter-md flex flex-col gap-gutter-xs">
+            <a href="../home/Home.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated"><span class="flex items-center gap-gutter-md"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">home</span><span class="font-body text-body-sm">Home</span></span><span class="font-mono text-mono-sm text-on-surface-muted">1</span></a>
+            <a href="../album-library/AlbumLibrary.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated"><span class="flex items-center gap-gutter-md"><span class="material-symbols-outlined text-[18px] text-albums" aria-hidden="true">album</span><span class="font-body text-body-sm">Albums</span></span><span class="font-mono text-mono-sm text-on-surface-muted">2</span></a>
+            <a href="../artists/Artists.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated"><span class="flex items-center gap-gutter-md"><span class="material-symbols-outlined text-[18px] text-artists" aria-hidden="true">artist</span><span class="font-body text-body-sm">Artists</span></span><span class="font-mono text-mono-sm text-on-surface-muted">3</span></a>
+            <a href="../playlist-detail/PlaylistDetail.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated"><span class="flex items-center gap-gutter-md"><span class="material-symbols-outlined text-[18px] text-playlists" aria-hidden="true">queue_music</span><span class="font-body text-body-sm">Playlists</span></span><span class="font-mono text-mono-sm text-on-surface-muted">4</span></a>
+            <a href="../search-results/SearchResults.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated"><span class="flex items-center gap-gutter-md"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">favorite</span><span class="font-body text-body-sm">Favorites</span></span><span class="font-mono text-mono-sm text-on-surface-muted">5</span></a>
+            <a href="../album-library/AlbumLibrary.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated"><span class="flex items-center gap-gutter-md"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">explore</span><span class="font-body text-body-sm">Discover</span></span><span class="font-mono text-mono-sm text-on-surface-muted">6</span></a>
+            <div class="my-gutter-sm border-t border-border"></div>
+            <a href="../settings/Settings.html" aria-current="page" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded bg-surface-elevated text-primary border border-border"><span class="flex items-center gap-gutter-md"><span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">tune</span><span class="font-body text-body-sm font-medium">Settings</span></span><span class="font-mono text-mono-sm text-on-surface-muted">,</span></a>
+          </nav>
+        </div>
+        <div class="p-gutter-md pb-24 border-t border-border bg-surface-panel">
+          <a href="../settings/Settings.html" class="block rounded bg-surface-elevated border border-border p-gutter-md hover:border-primary/60">
+            <div class="flex items-center justify-between mb-gutter-xs"><span class="flex items-center gap-gutter-sm"><span class="w-2 h-2 rounded-full bg-albums inline-block" aria-hidden="true"></span><span class="font-label text-label-md text-on-surface">Connected</span></span><span class="font-mono text-mono-sm text-metadata">OS 1.16</span></div>
+            <p class="font-mono text-mono-sm text-on-surface-secondary truncate">navidrome.lan:4533</p>
+            <p class="font-mono text-mono-sm text-on-surface-muted tabular-nums mt-0.5">4,812 tracks · 384 albums</p>
+          </a>
+        </div>
+      </aside>
+
+      <!-- Center Content Column -->
+      <div class="flex-1 flex flex-col min-w-0">
+        <header class="sticky top-0 z-20 h-14 px-gutter-xl bg-surface border-b border-border flex items-center justify-between gap-gutter-lg">
+          <div class="flex items-center gap-gutter-md">
+            <div class="flex items-center gap-gutter-xs">
+              <a href="../home/Home.html" aria-label="Go back" class="w-8 h-8 rounded bg-surface-panel border border-border flex items-center justify-center text-on-surface-secondary hover:text-on-surface"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span></a>
+              <button type="button" aria-label="Go forward" disabled class="w-8 h-8 rounded bg-surface-panel border border-border flex items-center justify-center text-on-surface-muted opacity-50 cursor-not-allowed"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span></button>
+            </div>
+            <span class="font-mono text-mono-sm text-primary">/settings</span>
+          </div>
+          <form action="../search-results/SearchResults.html" class="flex-1 max-w-md">
+            <label class="relative flex items-center w-full">
+              <span class="sr-only">Search library</span>
+              <span class="material-symbols-outlined text-[18px] text-on-surface-muted absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+              <input type="search" placeholder="Search tracks, albums, artists..." class="w-full rounded bg-surface-panel border border-border pl-9 pr-12 py-1.5 font-body text-body-sm text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+              <span class="font-mono text-mono-sm text-on-surface-muted bg-surface-elevated border border-border rounded-xs px-1.5 py-0.5 absolute right-2 pointer-events-none">/</span>
+            </label>
+          </form>
+          <div class="flex items-center gap-gutter-sm">
+            <a href="../connect-server/ConnectServer.html" class="px-gutter-md py-1.5 rounded bg-surface-panel border border-border text-on-surface-secondary hover:text-primary font-mono text-mono-sm">Switch server</a>
+          </div>
+        </header>
+
+        <main class="flex-1 p-gutter-xl pb-24 flex flex-col gap-gutter-xl max-w-4xl overflow-y-auto">
+          <div class="border-b border-border pb-gutter-lg">
+            <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Settings</h1>
+            <p class="font-body text-body-sm text-on-surface-secondary mt-1">Server connection, audio output, appearance, and keyboard bindings.</p>
+          </div>
+
+          <!-- Section 1: Connection Settings + Unavailable Server with Retry Example -->
+          <section class="rounded-md bg-surface-panel border border-border p-gutter-xl flex flex-col gap-gutter-lg">
+            <div class="flex items-center justify-between">
+              <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Server connection</h2>
+              <button type="button" class="px-gutter-md py-gutter-xs rounded bg-surface-elevated border border-border text-primary font-label text-label-md hover:border-primary">Reconnect</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+              <div class="rounded bg-surface border border-border p-gutter-md">
+                <span class="font-mono text-mono-sm text-on-surface-muted block">PRIMARY SERVER</span>
+                <span class="font-mono text-mono-md text-on-surface mt-1 block">https://navidrome.lan:4533</span>
+                <span class="font-mono text-mono-sm text-albums mt-1 block">● Connected · 12ms</span>
+              </div>
+              <!-- Unavailable Server with Retry Example -->
+              <div class="rounded bg-error-container/30 border border-error/50 p-gutter-md flex items-center justify-between gap-gutter-md">
+                <div class="min-w-0">
+                  <span class="font-mono text-mono-sm text-error block">BACKUP SERVER · UNAVAILABLE</span>
+                  <span class="font-mono text-mono-sm text-on-error-container truncate block mt-1">https://nas-backup.lan:4533</span>
+                </div>
+                <button type="button" class="shrink-0 px-gutter-md py-1 rounded bg-surface-panel border border-error/60 text-error font-label text-label-md hover:bg-error-container">Retry</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Section 2: Playback & Volume -->
+          <section class="rounded-md bg-surface-panel border border-border p-gutter-xl flex flex-col gap-gutter-md">
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Playback &amp; audio</h2>
+            <div class="divide-y divide-border/60">
+              <div class="py-gutter-md flex items-center justify-between gap-gutter-md">
+                <div>
+                  <p class="font-body text-body-md text-on-surface">Gapless playback</p>
+                  <p class="font-body text-body-sm text-on-surface-secondary">Pre-buffer the next queued track for seamless album transitions.</p>
+                </div>
+                <input type="checkbox" checked aria-label="Gapless playback" class="rounded bg-surface border-border text-primary focus:ring-primary">
+              </div>
+              <div class="py-gutter-md flex items-center justify-between gap-gutter-md">
+                <div>
+                  <p class="font-body text-body-md text-on-surface">ReplayGain mode</p>
+                  <p class="font-body text-body-sm text-on-surface-secondary">Normalize loudness across albums or individual tracks.</p>
+                </div>
+                <select aria-label="ReplayGain mode" class="rounded bg-surface border border-border px-gutter-md py-1.5 font-body text-body-sm text-on-surface focus:border-primary focus:ring-primary">
+                  <option>Album gain</option>
+                  <option>Track gain</option>
+                  <option>Off</option>
+                </select>
+              </div>
+              <div class="py-gutter-md flex items-center justify-between gap-gutter-md">
+                <div>
+                  <p class="font-body text-body-md text-on-surface">Transcoding fallback</p>
+                  <p class="font-body text-body-sm text-on-surface-secondary">Stream original FLAC when on local LAN; Opus 192k otherwise.</p>
+                </div>
+                <select aria-label="Transcoding fallback" class="rounded bg-surface border border-border px-gutter-md py-1.5 font-body text-body-sm text-on-surface focus:border-primary focus:ring-primary">
+                  <option>Direct stream (FLAC)</option>
+                  <option>Opus 192 kbps</option>
+                  <option>MP3 320 kbps</option>
+                </select>
+              </div>
+            </div>
+          </section>
+
+          <!-- Section 3: Appearance -->
+          <section class="rounded-md bg-surface-panel border border-border p-gutter-xl flex flex-col gap-gutter-md">
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Appearance</h2>
+            <div class="divide-y divide-border/60">
+              <div class="py-gutter-md flex items-center justify-between gap-gutter-md">
+                <div>
+                  <p class="font-body text-body-md text-on-surface">Compact track table density</p>
+                  <p class="font-body text-body-sm text-on-surface-secondary">Reduce vertical row padding to show more tracks per screen.</p>
+                </div>
+                <input type="checkbox" checked aria-label="Compact track table density" class="rounded bg-surface border-border text-primary focus:ring-primary">
+              </div>
+              <div class="py-gutter-md flex items-center justify-between gap-gutter-md">
+                <div>
+                  <p class="font-body text-body-md text-on-surface">Typographic artwork fallbacks</p>
+                  <p class="font-body text-body-sm text-on-surface-secondary">Render monospace catalog codes when album covers are missing.</p>
+                </div>
+                <input type="checkbox" checked aria-label="Typographic artwork fallbacks" class="rounded bg-surface border-border text-primary focus:ring-primary">
+              </div>
+            </div>
+          </section>
+
+          <!-- Section 4: Keyboard Shortcuts -->
+          <section class="rounded-md bg-surface-panel border border-border p-gutter-xl flex flex-col gap-gutter-md">
+            <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Keyboard shortcuts</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+              <div class="flex items-center justify-between py-gutter-xs border-b border-border/50"><span class="font-body text-body-sm text-on-surface-secondary">Play / Pause</span><span class="font-mono text-mono-sm text-primary bg-surface-elevated border border-border px-2 py-0.5 rounded-xs">Space</span></div>
+              <div class="flex items-center justify-between py-gutter-xs border-b border-border/50"><span class="font-body text-body-sm text-on-surface-secondary">Focus global search</span><span class="font-mono text-mono-sm text-primary bg-surface-elevated border border-border px-2 py-0.5 rounded-xs">/</span></div>
+              <div class="flex items-center justify-between py-gutter-xs border-b border-border/50"><span class="font-body text-body-sm text-on-surface-secondary">Toggle queue panel</span><span class="font-mono text-mono-sm text-primary bg-surface-elevated border border-border px-2 py-0.5 rounded-xs">Q</span></div>
+              <div class="flex items-center justify-between py-gutter-xs border-b border-border/50"><span class="font-body text-body-sm text-on-surface-secondary">Favorite selected track</span><span class="font-mono text-mono-sm text-primary bg-surface-elevated border border-border px-2 py-0.5 rounded-xs">F</span></div>
+              <div class="flex items-center justify-between py-gutter-xs border-b border-border/50"><span class="font-body text-body-sm text-on-surface-secondary">Next / Previous track</span><span class="font-mono text-mono-sm text-primary bg-surface-elevated border border-border px-2 py-0.5 rounded-xs">] / [</span></div>
+              <div class="flex items-center justify-between py-gutter-xs border-b border-border/50"><span class="font-body text-body-sm text-on-surface-secondary">Navigate rows</span><span class="font-mono text-mono-sm text-primary bg-surface-elevated border border-border px-2 py-0.5 rounded-xs">J / K</span></div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <!-- Persistent Bottom Player -->
+    <footer class="sticky bottom-0 z-30 h-20 bg-surface-panel border-t border-border px-gutter-lg grid grid-cols-3 items-center gap-gutter-lg">
+      <div class="flex items-center gap-gutter-md min-w-0">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAsXjOnY6XM0zftdazJ68D2UE-mvFCtmEyRTcrKmCLqesG-Zjuqy1pllyQ5lCKvvkou8za3dPpl2PMrCaNk_JjzJxpupRl_uc4cDymiWezmhoquGoamyvdNFMT8KMnG7FljMKVAoAI_TZpEZ1L30hHefERP5WWjDlFsGTvg9wo5_4WQSs4r3lOd-R1l-Ayf-Ewogc7BQBQhhQMji87K_h5bz0mQDi9GZgBCihMEcOEAbsGoNxvJW9suXvw0L9dP7w" alt="Untrue cover" class="w-12 h-12 rounded-sm object-cover border border-border shrink-0" data-stitch-original-src="d0cfd3cecdd3def6===../../images/art_untrue.jpg">
+        <div class="min-w-0">
+          <a href="../now-playing-queue/NowPlayingQueue.html" class="font-title text-title-md text-on-surface hover:text-primary truncate block">Archangel</a>
+          <a href="../artists/Artists.html" class="font-body text-body-sm text-on-surface-secondary hover:text-artists truncate block">Burial</a>
+        </div>
+        <button type="button" aria-label="Unfavorite Archangel" class="w-8 h-8 rounded flex items-center justify-center text-primary hover:bg-surface-elevated shrink-0"><span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">favorite</span></button>
+      </div>
+      <div class="flex flex-col items-center gap-1.5">
+        <div class="flex items-center gap-gutter-md">
+          <button type="button" aria-label="Shuffle" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-secondary hover:text-on-surface"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">shuffle</span></button>
+          <button type="button" aria-label="Previous track" class="w-8 h-8 rounded flex items-center justify-center text-on-surface hover:bg-surface-elevated"><span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">skip_previous</span></button>
+          <button type="button" aria-label="Pause" class="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center hover:opacity-90"><span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">pause</span></button>
+          <button type="button" aria-label="Next track" class="w-8 h-8 rounded flex items-center justify-center text-on-surface hover:bg-surface-elevated"><span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">skip_next</span></button>
+          <button type="button" aria-label="Repeat" class="w-7 h-7 rounded flex items-center justify-center text-primary hover:bg-surface-elevated"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">repeat</span></button>
+        </div>
+        <div class="w-full max-w-md flex items-center gap-gutter-sm">
+          <span class="font-mono text-mono-sm text-on-surface-secondary tabular-nums">1:42</span>
+          <div class="flex-1 h-1.5 rounded-full bg-surface-elevated border border-border overflow-hidden"><div class="h-full w-2/5 bg-primary rounded-full"></div></div>
+          <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums">3:58</span>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-gutter-md">
+        <div class="hidden sm:flex items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-[18px] text-on-surface-secondary" aria-hidden="true">volume_up</span>
+          <div class="w-20 h-1.5 rounded-full bg-surface-elevated border border-border overflow-hidden"><div class="h-full w-3/4 bg-on-surface-secondary rounded-full"></div></div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+
+</body></html>

@@ -1,0 +1,110 @@
+{
+  "project": "projects/5405872844216626860",
+  "filter": "title contains desktop (case insensitive)",
+  "screens": [
+    {
+      "deviceType": "DESKTOP",
+      "height": "1024",
+      "htmlCode": {
+        "mimeType": "text/html",
+        "name": "projects/5405872844216626860/files/node_11976779029640675881"
+      },
+      "name": "projects/5405872844216626860/screens/node_11976779029640675881",
+      "screenType": "DESIGN",
+      "screenshot": {},
+      "title": "Home (Desktop)",
+      "width": "1280"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "1024",
+      "htmlCode": {
+        "mimeType": "text/html",
+        "name": "projects/5405872844216626860/files/node_3815070310382293588"
+      },
+      "name": "projects/5405872844216626860/screens/node_3815070310382293588",
+      "screenType": "DESIGN",
+      "screenshot": {},
+      "title": "Library (Desktop)",
+      "width": "1280"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "1024",
+      "htmlCode": {
+        "mimeType": "text/html",
+        "name": "projects/5405872844216626860/files/node_15559208727860895640"
+      },
+      "name": "projects/5405872844216626860/screens/node_15559208727860895640",
+      "screenType": "DESIGN",
+      "screenshot": {},
+      "title": "Search (Desktop)",
+      "width": "1280"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "1130",
+      "htmlCode": {
+        "mimeType": "text/html",
+        "name": "projects/5405872844216626860/files/node_16701277366188613374"
+      },
+      "name": "projects/5405872844216626860/screens/node_16701277366188613374",
+      "screenType": "DESIGN",
+      "screenshot": {},
+      "title": "Album Detail (Desktop)",
+      "width": "1280"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "1024",
+      "htmlCode": {
+        "mimeType": "text/html",
+        "name": "projects/5405872844216626860/files/node_11382696329312972573"
+      },
+      "name": "projects/5405872844216626860/screens/node_11382696329312972573",
+      "screenType": "DESIGN",
+      "screenshot": {},
+      "title": "Playlist Detail (Desktop)",
+      "width": "1280"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "1024",
+      "htmlCode": {
+        "mimeType": "text/html",
+        "name": "projects/5405872844216626860/files/node_3321328614744154526"
+      },
+      "name": "projects/5405872844216626860/screens/node_3321328614744154526",
+      "screenType": "DESIGN",
+      "screenshot": {},
+      "title": "Queue (Desktop)",
+      "width": "1280"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "1024",
+      "htmlCode": {
+        "mimeType": "text/html",
+        "name": "projects/5405872844216626860/files/node_12387902960667759087"
+      },
+      "name": "projects/5405872844216626860/screens/node_12387902960667759087",
+      "screenType": "DESIGN",
+      "screenshot": {},
+      "title": "Lyrics (Desktop)",
+      "width": "1280"
+    },
+    {
+      "deviceType": "DESKTOP",
+      "height": "1240",
+      "htmlCode": {
+        "mimeType": "text/html",
+        "name": "projects/5405872844216626860/files/node_3387004816854215330"
+      },
+      "name": "projects/5405872844216626860/screens/node_3387004816854215330",
+      "screenType": "DESIGN",
+      "screenshot": {},
+      "title": "Settings (Desktop)",
+      "width": "1280"
+    }
+  ]
+}

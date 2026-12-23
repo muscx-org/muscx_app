@@ -1,0 +1,521 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>muscx — Home</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="73aed2f039ef5dd1===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#0F0F0F',
+        'surface-panel': '#141514',
+        'surface-elevated': '#1E1F1E',
+        'border': '#3B403C',
+        'on-surface': '#F4DECD',
+        'on-surface-secondary': '#9A9C8B',
+        'on-surface-muted': '#888E7B',
+        'primary': '#6FC3B5',
+        'on-primary': '#00201C',
+        'primary-container': '#003731',
+        'on-primary-container': '#9DF2E3',
+        'albums': '#7EC97E',
+        'on-albums': '#0B240B',
+        'artists': '#E28DC6',
+        'on-artists': '#2D0E23',
+        'playlists': '#EF934D',
+        'on-playlists': '#2E1400',
+        'metadata': '#71A1D6',
+        'on-metadata': '#0B1E33',
+        'error': '#F16E65',
+        'on-error': '#410002',
+        'error-container': '#2D1412',
+        'on-error-container': '#FFB4AB',
+      },
+      borderRadius: {
+        'xs': '2px',
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Mulish"', 'sans-serif'],
+        'headline': ['"Mulish"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'panel-toggle': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-toggle': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-toggle': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Mulish:wght@600;700&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary">
+  <div class="min-h-screen flex flex-col bg-surface">
+    <!-- Main Workspace Row -->
+    <div class="flex-1 flex min-h-0">
+      <!-- Left Sidebar -->
+      <aside class="w-56 shrink-0 bg-surface-panel border-r border-border flex flex-col justify-between min-h-screen">
+        <div class="flex flex-col">
+          <!-- Brand Header -->
+          <div class="h-14 px-gutter-lg flex items-center justify-between border-b border-border">
+            <a href="../home/Home.html" class="flex items-center gap-gutter-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm px-1">
+              <span class="w-2.5 h-2.5 rounded-xs bg-primary inline-block" aria-hidden="true"></span>
+              <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface tracking-tight">muscx</span>
+            </a>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">v0.9</span>
+          </div>
+
+          <!-- Primary Navigation -->
+          <nav aria-label="Library navigation" class="p-gutter-md flex flex-col gap-gutter-xs">
+            <a href="../home/Home.html" aria-current="page" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded bg-surface-elevated text-primary border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="flex items-center gap-gutter-md">
+                <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">home</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm font-medium">Home</span>
+              </span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">1</span>
+            </a>
+            <a href="../album-library/AlbumLibrary.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-md">
+                <span class="material-symbols-outlined text-[18px] text-albums" aria-hidden="true">album</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm">Albums</span>
+              </span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">2</span>
+            </a>
+            <a href="../artists/Artists.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-md">
+                <span class="material-symbols-outlined text-[18px] text-artists" aria-hidden="true">artist</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm">Artists</span>
+              </span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">3</span>
+            </a>
+            <a href="../playlist-detail/PlaylistDetail.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-md">
+                <span class="material-symbols-outlined text-[18px] text-playlists" aria-hidden="true">queue_music</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm">Playlists</span>
+              </span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">4</span>
+            </a>
+            <a href="../search-results/SearchResults.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-md">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">favorite</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm">Favorites</span>
+              </span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">5</span>
+            </a>
+            <a href="../album-library/AlbumLibrary.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-md">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">explore</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm">Discover</span>
+              </span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">6</span>
+            </a>
+            <div class="my-gutter-sm border-t border-border"></div>
+            <a href="../settings/Settings.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+              <span class="flex items-center gap-gutter-md">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
+                <span data-design-text-token="body-sm" class="font-body text-body-sm">Settings</span>
+              </span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">,</span>
+            </a>
+          </nav>
+        </div>
+
+        <!-- Connected Server Status -->
+        <div class="p-gutter-md pb-24 border-t border-border bg-surface-panel">
+          <a href="../settings/Settings.html" class="block rounded bg-surface-elevated border border-border p-gutter-md hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+            <div class="flex items-center justify-between mb-gutter-xs">
+              <span class="flex items-center gap-gutter-sm">
+                <span class="w-2 h-2 rounded-full bg-albums inline-block" aria-hidden="true"></span>
+                <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Connected</span>
+              </span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-metadata">OS 1.16</span>
+            </div>
+            <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-secondary truncate">navidrome.lan:4533</p>
+            <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-secondary tabular-nums mt-0.5">4,812 tracks · 384 albums</p>
+          </a>
+        </div>
+      </aside>
+
+      <!-- Center Content Column -->
+      <div class="flex-1 flex flex-col min-w-0">
+        <!-- Top Toolbar -->
+        <header class="sticky top-0 z-20 h-14 px-gutter-xl bg-surface border-b border-border flex items-center justify-between gap-gutter-lg">
+          <div class="flex items-center gap-gutter-md">
+            <div class="flex items-center gap-gutter-xs">
+              <button type="button" aria-label="Go back" class="w-8 h-8 rounded bg-surface-panel border border-border flex items-center justify-center text-on-surface-secondary hover:text-on-surface hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span>
+              </button>
+              <button type="button" aria-label="Go forward" disabled class="w-8 h-8 rounded bg-surface-panel border border-border flex items-center justify-center text-on-surface-muted opacity-50 cursor-not-allowed">
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+              </button>
+            </div>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">/home</span>
+          </div>
+
+          <!-- Global Search -->
+          <form action="../search-results/SearchResults.html" class="flex-1 max-w-md">
+            <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="relative flex items-center w-full">
+              <span class="sr-only font-label text-label-md" data-design-text-token="label-md">Search library</span>
+              <span class="material-symbols-outlined text-[18px] text-on-surface-muted absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+              <input type="search" placeholder="Search tracks, albums, artists..." class="w-full rounded bg-surface-panel border border-border pl-9 pr-12 py-1.5 font-body text-body-sm text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted bg-surface-elevated border border-border rounded-xs px-1.5 py-0.5 absolute right-2 pointer-events-none">/</span>
+            </label>
+          </form>
+
+          <div class="flex items-center gap-gutter-sm">
+            <a href="../now-playing-queue/NowPlayingQueue.html" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded bg-surface-panel border border-border text-on-surface-secondary hover:text-primary hover:border-primary/60 font-mono text-mono-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">graphic_eq</span>
+              <span data-design-text-token="mono-sm">Now playing</span>
+            </a>
+          </div>
+        </header>
+
+        <!-- Scrollable Main Area -->
+        <main class="flex-1 p-gutter-xl pb-24 flex flex-col gap-section overflow-y-auto">
+          <!-- Welcome & Compact Current-Track Feature -->
+          <section class="grid grid-cols-1 lg:grid-cols-3 gap-gutter-lg items-stretch">
+            <div class="lg:col-span-2 rounded-md bg-surface-panel border border-border p-gutter-xl flex flex-col justify-between gap-gutter-lg">
+              <div class="flex items-start justify-between gap-gutter-md">
+                <div>
+                  <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary mb-gutter-xs">LIBRARY OVERVIEW · NAVIDROME</p>
+                  <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Good evening, marta</h1>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-secondary mt-1 max-w-prose text-pretty">Your personal collection is indexed and ready. Pick up where you left off or explore something unplayed.</p>
+                </div>
+                <button type="button" class="shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-surface-elevated border border-border text-on-surface font-body text-label-md hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  <span class="material-symbols-outlined text-[16px] text-primary" aria-hidden="true">shuffle</span>
+                  <span data-design-text-token="label-md">Shuffle library</span>
+                </button>
+              </div>
+              <div class="grid grid-cols-3 gap-gutter-md pt-gutter-md border-t border-border">
+                <div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted block">TOTAL TRACKS</span>
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">4,812</span>
+                </div>
+                <div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted block">LOSSLESS</span>
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-metadata tabular-nums">84% FLAC</span>
+                </div>
+                <div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted block">LAST SYNC</span>
+                  <span data-design-text-token="mono-md" class="font-mono text-mono-md text-on-surface tabular-nums">2m ago</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Compact Current-Track Feature -->
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="rounded-md bg-surface-panel border border-border p-gutter-lg flex flex-col justify-between gap-gutter-md">
+              <div class="flex items-center justify-between">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary">NOW PLAYING</span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-metadata">FLAC · 24/44.1</span>
+              </div>
+              <div class="flex items-center gap-gutter-md">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrAsXjOnY6XM0zftdazJ68D2UE-mvFCtmEyRTcrKmCLqesG-Zjuqy1pllyQ5lCKvvkou8za3dPpl2PMrCaNk_JjzJxpupRl_uc4cDymiWezmhoquGoamyvdNFMT8KMnG7FljMKVAoAI_TZpEZ1L30hHefERP5WWjDlFsGTvg9wo5_4WQSs4r3lOd-R1l-Ayf-Ewogc7BQBQhhQMji87K_h5bz0mQDi9GZgBCihMEcOEAbsGoNxvJW9suXvw0L9dP7w" alt="Untrue album cover" class="w-16 h-16 rounded-sm object-cover border border-border shrink-0" data-stitch-original-src="d0cfd3cecdd3def6===../../images/art_untrue.jpg">
+                <div class="min-w-0">
+                  <a href="../album-detail/AlbumDetail.html" data-design-text-token="title-md" class="font-title text-title-md text-on-surface hover:text-primary block truncate">Archangel</a>
+                  <a href="../artists/Artists.html" data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-secondary hover:text-artists block truncate">Burial</a>
+                  <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted truncate">Untrue (2007)</p>
+                </div>
+              </div>
+              <div class="flex items-center justify-between pt-gutter-sm border-t border-border">
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-secondary tabular-nums">1:42 / 3:58</span>
+                <a href="../now-playing-queue/NowPlayingQueue.html" data-design-text-token="label-md" class="font-label text-label-md text-primary hover:underline">Open view →</a>
+              </div>
+            </article>
+          </section>
+
+          <!-- Continue Listening -->
+          <section class="flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between">
+              <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Continue listening</h2>
+              <a href="../album-library/AlbumLibrary.html" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-secondary hover:text-primary">View all →</a>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-gutter-lg items-stretch">
+              <a href="../album-detail/AlbumDetail.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="group rounded-md bg-surface-panel border border-border p-gutter-sm flex flex-col gap-gutter-sm hover:bg-surface-elevated hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+                <div class="relative aspect-square w-full overflow-hidden rounded-sm border border-border">
+                  <img src="https://lh3.googleusercontent.com/aida/ALJJyrAsXjOnY6XM0zftdazJ68D2UE-mvFCtmEyRTcrKmCLqesG-Zjuqy1pllyQ5lCKvvkou8za3dPpl2PMrCaNk_JjzJxpupRl_uc4cDymiWezmhoquGoamyvdNFMT8KMnG7FljMKVAoAI_TZpEZ1L30hHefERP5WWjDlFsGTvg9wo5_4WQSs4r3lOd-R1l-Ayf-Ewogc7BQBQhhQMji87K_h5bz0mQDi9GZgBCihMEcOEAbsGoNxvJW9suXvw0L9dP7w" alt="Untrue by Burial" class="w-full h-full object-cover" data-stitch-original-src="d0cfd3cecdd3def6===../../images/art_untrue.jpg">
+                  <span class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-xs bg-surface/90 border border-border font-mono text-mono-sm text-primary">▶ PLAYING</span>
+                </div>
+                <header class="flex flex-col gap-0.5">
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface truncate group-hover:text-primary">Untrue</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-secondary truncate">Burial · 2007</p>
+                </header>
+              </a>
+
+              <a href="../album-detail/AlbumDetail.html" class="group rounded-md bg-surface-panel border border-border p-gutter-sm flex flex-col gap-gutter-sm hover:bg-surface-elevated hover:border-albums/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrCGS9sLsfu8mLFUR7u2CudhQkvxxVuuigCaFRZ-TPU9VYF9vO1d526aP4zaJLoZXCYHiIhPG35V3v1J6aPS4RHZ19EDSjkCkqUh6W0lybRPPxcGdN_6aV3yxh2Zw0gHfk7SmAjmNpFqJiAa71XAJly_mnGdaKveMIYp64ZNSfPMPUN5qh5mCt9N8L7vlbpE6cXCyWV5knvoBD-m4Og3TxoCxfiyk81LawWqjm2PYs7uKYZeY1o-Z2P-f27lF6hiT9M5pQ" alt="Mezzanine by Massive Attack" class="aspect-square w-full rounded-sm object-cover border border-border" data-stitch-original-src="eb8b7eab90632061===../../images/art_mezzanine.jpg">
+                <header class="flex flex-col gap-0.5">
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface truncate group-hover:text-albums">Mezzanine</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-secondary truncate">Massive Attack · 1998</p>
+                </header>
+              </a>
+
+              <a href="../album-detail/AlbumDetail.html" class="group rounded-md bg-surface-panel border border-border p-gutter-sm flex flex-col gap-gutter-sm hover:bg-surface-elevated hover:border-albums/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrDhFVww7_UOK1_oOcBT52ilbpMk6kUyEuMe14GbGcUEGvZ4MMu7S01-vUO8EzgLUwFAiJOJCrCrXK6_3E6bPfnTQr8zr_9nPMl-KTxfvGlb6YS2vSgb2iUpQOEv-5INnl8QbrmnBbfaP0cqhPinYtbwv04hK5rFwvznPZhVoCYDQh7HLFF7elutE8bdXRahu2HSTyeG-ng3AnFhS6gg6aE5iJzhaBfBu8F17YfMEV9FcxneL7T5Yq5HVO1YFClP1hrhy5K1" alt="In Rainbows by Radiohead" class="aspect-square w-full rounded-sm object-cover border border-border" data-stitch-original-src="2b52145e75bec583===../../images/art_in_rainbows.jpg">
+                <header class="flex flex-col gap-0.5">
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface truncate group-hover:text-albums">In Rainbows</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-secondary truncate">Radiohead · 2007</p>
+                </header>
+              </a>
+
+              <a href="../album-detail/AlbumDetail.html" class="group rounded-md bg-surface-panel border border-border p-gutter-sm flex flex-col gap-gutter-sm hover:bg-surface-elevated hover:border-albums/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrCuQNAezuYkwbKoertqNCR8mXhEcv8imGz6B-yKk0k2dOQ5WejIqbSu7OTJ9aXYdpmjqiSgdE9K47HH1XFCaBWNkA2Gq7y7lYpFlBfoQXxxFtYa5LtS9Txi2tJjUmUejP6gn3Z9vxqfvsSkGEsiK6hecvBic8n1ibffj9x55za4-MCxQPXCqPQ3qMjxEchq0zKnQgOjT_ymMkQTBp_1R2xDjqHfH5YqL4RDVHmQ-KqVdiMjeh7rYGedNWLV-S_cAqy4WLs2ng" alt="Kind of Blue by Miles Davis" class="aspect-square w-full rounded-sm object-cover border border-border" data-stitch-original-src="6466f19c5b386cb3===../../images/art_kind_of_blue.jpg">
+                <header class="flex flex-col gap-0.5">
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface truncate group-hover:text-albums">Kind of Blue</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-secondary truncate">Miles Davis · 1959</p>
+                </header>
+              </a>
+            </div>
+          </section>
+
+          <!-- Recently Added & Library Loading Skeleton Example -->
+          <section class="flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-gutter-md">
+                <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Recently added</h2>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted bg-surface-panel border border-border px-2 py-0.5 rounded-xs">Scanning /music/2026-imports…</span>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-albums">4 new</span>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-gutter-lg items-stretch">
+              <a href="../album-detail/AlbumDetail.html" class="group rounded-md bg-surface-panel border border-border p-gutter-sm flex flex-col gap-gutter-sm hover:bg-surface-elevated hover:border-albums/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrDiWbRiX6MCwlBsTFi_80HWm4bcsyuhNo8xqsCwAgZHxzmEG3yF6jJojhSmo0wqET2pssQ-ZI5WyL1s3klZdKHnd9qhWBlTe5rpn95xGcIQ_3EAkWPtrhYAbDcq67RTXI1ShhLAbMigNdtFspTNmky8yScgA7c-6OLJZ2_ILBlaYV9DcFtJANFvuC8bP41XyjZImUfjLSXACnRIQK1E4n3v4c_E5mudg6KYLVSVY9htQv8MHnGz7KJhkNnPQIGCXWaKUtY68A" alt="Selected Ambient Works 85-92" class="aspect-square w-full rounded-sm object-cover border border-border" data-stitch-original-src="1ed88d342a505601===../../images/art_ambient_works.jpg">
+                <header class="flex flex-col gap-0.5">
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface truncate group-hover:text-albums">Selected Ambient Works</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-secondary truncate">Aphex Twin · 1992</p>
+                </header>
+              </a>
+
+              <a href="../album-detail/AlbumDetail.html" class="group rounded-md bg-surface-panel border border-border p-gutter-sm flex flex-col gap-gutter-sm hover:bg-surface-elevated hover:border-albums/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrB4kP26t3i37TliPc5Y5LotEFIRCRdRzsbE0VqUu3mTRhgZEgke6FY1Pjeag0cLXLvu3aNlRgxgjuVTSRndnZ4vRcx0pCAKyTriujAZ1GMArQzaWFAn586jZJ1LbSDDZXye0rfzsAzOF_mFhG94NIB1NLtcIUCxVHNLBDwO1t8QARbwzAnRpXoLNe392_JbCCIMWMZFLPrXfYZ7TF9jPqYug_WicELPLdond6cMixtoL8OKEFfQmuNUettSTA" alt="Music Has the Right to Children" class="aspect-square w-full rounded-sm object-cover border border-border" data-stitch-original-src="65d632121e95176f===../../images/art_boc.jpg">
+                <header class="flex flex-col gap-0.5">
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface truncate group-hover:text-albums">Music Has the Right…</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-secondary truncate">Boards of Canada · 1998</p>
+                </header>
+              </a>
+
+              <!-- Library Loading Skeleton Card 1 -->
+              <div aria-busy="true" aria-label="Loading album metadata" class="rounded-md bg-surface-panel border border-border p-gutter-sm flex flex-col gap-gutter-sm">
+                <div class="aspect-square w-full rounded-sm bg-surface-elevated border border-border flex items-center justify-center">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">INDEXING…</span>
+                </div>
+                <div class="flex flex-col gap-gutter-xs">
+                  <div class="h-4 w-3/4 rounded-xs bg-surface-elevated"></div>
+                  <div class="h-3.5 w-1/2 rounded-xs bg-surface-elevated"></div>
+                </div>
+              </div>
+
+              <!-- Library Loading Skeleton Card 2 -->
+              <div aria-busy="true" aria-label="Loading album metadata" class="rounded-md bg-surface-panel border border-border p-gutter-sm flex flex-col gap-gutter-sm">
+                <div class="aspect-square w-full rounded-sm bg-surface-elevated border border-border flex items-center justify-center">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted">INDEXING…</span>
+                </div>
+                <div class="flex flex-col gap-gutter-xs">
+                  <div class="h-4 w-2/3 rounded-xs bg-surface-elevated"></div>
+                  <div class="h-3.5 w-2/5 rounded-xs bg-surface-elevated"></div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Random Discoveries -->
+          <section class="flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between">
+              <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Random discoveries</h2>
+              <button type="button" class="inline-flex items-center gap-gutter-xs font-mono text-mono-sm text-on-surface-secondary hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xs px-1">
+                <span class="material-symbols-outlined text-[14px]" aria-hidden="true">refresh</span>
+                <span data-design-text-token="mono-sm">Reroll [R]</span>
+              </button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+              <a href="../album-detail/AlbumDetail.html" class="rounded-md bg-surface-panel border border-border p-gutter-md flex items-center gap-gutter-md hover:bg-surface-elevated hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrAUAuAFVKF2IdtZcuMq_2F87OMWp45YbnVvNtsM5GFlBvnhukkbidg6EhNJR2ycLgIlRkT9TCk-Wr_cGtW5DTtIShgwD_lN16bfg2p1lEBqNoh01M1iZ7mnu5GENDTrvdBKuRnMi7ZgQoETABxP4kebsYwDpmoqZRw0jFuOibbS_fQBMHQrOVmhaOWkDNOq-C7FPW7bxZkyq6fbvu3NEigCGtzbKOkMjqrqtkOaWFIDwC3S3qDVswejNO4t3Rcl" alt="Dummy by Portishead" class="w-16 h-16 rounded-sm object-cover border border-border shrink-0" data-stitch-original-src="1656310be3a15a9b===../../images/art_dummy.jpg">
+                <div class="min-w-0 flex-1">
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface truncate">Dummy</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-secondary truncate">Portishead · 1994 · 11 tracks</p>
+                </div>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted tabular-nums">48:52</span>
+              </a>
+
+              <!-- Typographic Fallback Example -->
+              <a href="../album-detail/AlbumDetail.html" class="rounded-md bg-surface-panel border border-border p-gutter-md flex items-center gap-gutter-md hover:bg-surface-elevated hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors duration-state-change">
+                <div class="w-16 h-16 rounded-sm bg-surface-elevated border border-border shrink-0 flex flex-col items-center justify-center p-1 text-center">
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-playlists leading-none">BEI</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted mt-1 leading-none">2007</span>
+                </div>
+                <div class="min-w-0 flex-1">
+                  <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface truncate">The Flying Club Cup</h3>
+                  <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-secondary truncate">Beirut · 2007 · 13 tracks</p>
+                </div>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted tabular-nums">39:18</span>
+              </a>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <!-- Collapsible Right Queue Panel -->
+      <aside id="queue-panel" class="hidden xl:flex w-72 shrink-0 bg-surface-panel border-l border-border flex-col justify-between">
+        <div class="flex flex-col min-h-0 flex-1">
+          <div class="h-14 px-gutter-lg border-b border-border flex items-center justify-between">
+            <div class="flex items-center gap-gutter-sm">
+              <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Queue</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted tabular-nums">5</span>
+            </div>
+            <a href="../now-playing-queue/NowPlayingQueue.html" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary hover:underline">Expand</a>
+          </div>
+          <div class="p-gutter-md flex flex-col gap-gutter-xs overflow-y-auto">
+            <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted px-gutter-sm py-1">NOW PLAYING</p>
+            <div class="flex items-center gap-gutter-sm p-gutter-sm rounded bg-primary-container/40 border border-primary/50">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAsXjOnY6XM0zftdazJ68D2UE-mvFCtmEyRTcrKmCLqesG-Zjuqy1pllyQ5lCKvvkou8za3dPpl2PMrCaNk_JjzJxpupRl_uc4cDymiWezmhoquGoamyvdNFMT8KMnG7FljMKVAoAI_TZpEZ1L30hHefERP5WWjDlFsGTvg9wo5_4WQSs4r3lOd-R1l-Ayf-Ewogc7BQBQhhQMji87K_h5bz0mQDi9GZgBCihMEcOEAbsGoNxvJW9suXvw0L9dP7w" alt="Untrue" class="w-9 h-9 rounded-xs object-cover shrink-0" data-stitch-original-src="d0cfd3cecdd3def6===../../images/art_untrue.jpg">
+              <div class="min-w-0 flex-1">
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-primary font-medium truncate">Archangel</p>
+                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-secondary truncate">Burial</p>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-primary tabular-nums">3:58</span>
+            </div>
+
+            <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted px-gutter-sm pt-gutter-md pb-1">NEXT UP</p>
+            <div class="flex items-center gap-gutter-sm p-gutter-sm rounded hover:bg-surface-elevated transition-colors duration-state-change">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted w-4 tabular-nums">02</span>
+              <div class="min-w-0 flex-1">
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface truncate">Near Dark</p>
+                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted truncate">Burial</p>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-secondary tabular-nums">3:54</span>
+            </div>
+            <div class="flex items-center gap-gutter-sm p-gutter-sm rounded hover:bg-surface-elevated transition-colors duration-state-change">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted w-4 tabular-nums">03</span>
+              <div class="min-w-0 flex-1">
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface truncate">Ghost Hardware</p>
+                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted truncate">Burial</p>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-secondary tabular-nums">4:53</span>
+            </div>
+            <div class="flex items-center gap-gutter-sm p-gutter-sm rounded hover:bg-surface-elevated transition-colors duration-state-change">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted w-4 tabular-nums">04</span>
+              <div class="min-w-0 flex-1">
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface truncate">Nantes</p>
+                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted truncate">Beirut</p>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-secondary tabular-nums">3:50</span>
+            </div>
+            <div class="flex items-center gap-gutter-sm p-gutter-sm rounded hover:bg-surface-elevated transition-colors duration-state-change">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted w-4 tabular-nums">05</span>
+              <div class="min-w-0 flex-1">
+                <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface truncate">Teardrop</p>
+                <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted truncate">Massive Attack</p>
+              </div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-secondary tabular-nums">5:29</span>
+            </div>
+          </div>
+        </div>
+        <div class="p-gutter-md border-t border-border flex items-center justify-between">
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted tabular-nums">22:04 total</span>
+          <button type="button" data-design-text-token="label-md" class="font-label text-label-md text-on-surface-secondary hover:text-error">Clear</button>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Persistent Bottom Player -->
+    <footer class="sticky bottom-0 z-30 h-20 bg-surface-panel border-t border-border px-gutter-lg grid grid-cols-3 items-center gap-gutter-lg">
+      <!-- Track Info -->
+      <div class="flex items-center gap-gutter-md min-w-0">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAsXjOnY6XM0zftdazJ68D2UE-mvFCtmEyRTcrKmCLqesG-Zjuqy1pllyQ5lCKvvkou8za3dPpl2PMrCaNk_JjzJxpupRl_uc4cDymiWezmhoquGoamyvdNFMT8KMnG7FljMKVAoAI_TZpEZ1L30hHefERP5WWjDlFsGTvg9wo5_4WQSs4r3lOd-R1l-Ayf-Ewogc7BQBQhhQMji87K_h5bz0mQDi9GZgBCihMEcOEAbsGoNxvJW9suXvw0L9dP7w" alt="Untrue cover" class="w-12 h-12 rounded-sm object-cover border border-border shrink-0" data-stitch-original-src="d0cfd3cecdd3def6===../../images/art_untrue.jpg">
+        <div class="min-w-0">
+          <a href="../now-playing-queue/NowPlayingQueue.html" data-design-text-token="title-md" class="font-title text-title-md text-on-surface hover:text-primary truncate block">Archangel</a>
+          <a href="../artists/Artists.html" data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-secondary hover:text-artists truncate block">Burial</a>
+        </div>
+        <button type="button" aria-label="Unfavorite Archangel" class="w-8 h-8 rounded flex items-center justify-center text-primary hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary shrink-0">
+          <span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">favorite</span>
+        </button>
+      </div>
+
+      <!-- Transport & Seek Bar -->
+      <div class="flex flex-col items-center gap-1.5">
+        <div class="flex items-center gap-gutter-md">
+          <button type="button" aria-label="Shuffle" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-secondary hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">shuffle</span>
+          </button>
+          <button type="button" aria-label="Previous track" class="w-8 h-8 rounded flex items-center justify-center text-on-surface hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">skip_previous</span>
+          </button>
+          <button type="button" aria-label="Pause" class="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-panel">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">pause</span>
+          </button>
+          <button type="button" aria-label="Next track" class="w-8 h-8 rounded flex items-center justify-center text-on-surface hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">skip_next</span>
+          </button>
+          <button type="button" aria-label="Repeat" class="w-7 h-7 rounded flex items-center justify-center text-primary hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">repeat</span>
+          </button>
+        </div>
+        <div class="w-full max-w-md flex items-center gap-gutter-sm">
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-secondary tabular-nums">1:42</span>
+          <div class="flex-1 h-1.5 rounded-full bg-surface-elevated border border-border overflow-hidden cursor-pointer">
+            <div class="h-full w-2/5 bg-primary rounded-full"></div>
+          </div>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-muted tabular-nums">3:58</span>
+        </div>
+      </div>
+
+      <!-- Volume & Queue Toggle -->
+      <div class="flex items-center justify-end gap-gutter-md">
+        <div class="hidden sm:flex items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-[18px] text-on-surface-secondary" aria-hidden="true">volume_up</span>
+          <div class="w-20 h-1.5 rounded-full bg-surface-elevated border border-border overflow-hidden">
+            <div class="h-full w-3/4 bg-on-surface-secondary rounded-full"></div>
+          </div>
+        </div>
+        <button type="button" onclick="document.getElementById(&#39;queue-panel&#39;).classList.toggle(&#39;hidden&#39;); document.getElementById(&#39;queue-panel&#39;).classList.toggle(&#39;xl:flex&#39;);" aria-label="Toggle queue panel" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1.5 rounded bg-surface-elevated border border-border text-primary hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">queue_music</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm">Q</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+
+</body></html>

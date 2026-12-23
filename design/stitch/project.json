@@ -1,0 +1,70 @@
+{
+  "project": "12086548090786398743",
+  "title": "Muscx Desktop Music Player",
+  "exportedAt": "2026-11-30",
+  "screens": [
+    {
+      "name": "projects/12086548090786398743/screens/node_1769798144143243659",
+      "title": "1. Home",
+      "width": "1440",
+      "height": "1271",
+      "html": "home.html"
+    },
+    {
+      "name": "projects/12086548090786398743/screens/node_1015871659402308693",
+      "title": "2. Album Library",
+      "width": "1440",
+      "height": "1135",
+      "html": "album-library.html"
+    },
+    {
+      "name": "projects/12086548090786398743/screens/node_10144670858598401698",
+      "title": "3. Album Detail",
+      "width": "1440",
+      "height": "1104",
+      "html": "album-detail.html"
+    },
+    {
+      "name": "projects/12086548090786398743/screens/node_14024413252915517593",
+      "title": "4. Artists",
+      "width": "1440",
+      "height": "1104",
+      "html": "artists.html"
+    },
+    {
+      "name": "projects/12086548090786398743/screens/node_8342984884173648712",
+      "title": "5. Playlist Detail",
+      "width": "1440",
+      "height": "1104",
+      "html": "playlist-detail.html"
+    },
+    {
+      "name": "projects/12086548090786398743/screens/node_11780024439800529932",
+      "title": "6. Search Results",
+      "width": "1440",
+      "height": "1104",
+      "html": "search-results.html"
+    },
+    {
+      "name": "projects/12086548090786398743/screens/node_16978417328482124556",
+      "title": "7. Now Playing & Queue",
+      "width": "1440",
+      "height": "1104",
+      "html": "now-playing-queue.html"
+    },
+    {
+      "name": "projects/12086548090786398743/screens/node_10833252615261647165",
+      "title": "8. Connect to Server",
+      "width": "1440",
+      "height": "1024",
+      "html": "connect-to-server.html"
+    },
+    {
+      "name": "projects/12086548090786398743/screens/node_4893567414971580272",
+      "title": "9. Settings",
+      "width": "1440",
+      "height": "1285",
+      "html": "settings.html"
+    }
+  ]
+}

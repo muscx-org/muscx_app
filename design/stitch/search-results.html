@@ -1,0 +1,334 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>muscx — Search Results</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="73aed2f039ef5dd1===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'surface': '#0F0F0F',
+        'surface-panel': '#141514',
+        'surface-elevated': '#1E1F1E',
+        'border': '#3B403C',
+        'on-surface': '#F4DECD',
+        'on-surface-secondary': '#9A9C8B',
+        'on-surface-muted': '#888E7B',
+        'primary': '#6FC3B5',
+        'on-primary': '#00201C',
+        'primary-container': '#003731',
+        'on-primary-container': '#9DF2E3',
+        'albums': '#7EC97E',
+        'on-albums': '#0B240B',
+        'artists': '#E28DC6',
+        'on-artists': '#2D0E23',
+        'playlists': '#EF934D',
+        'on-playlists': '#2E1400',
+        'metadata': '#71A1D6',
+        'on-metadata': '#0B1E33',
+        'error': '#F16E65',
+        'on-error': '#410002',
+        'error-container': '#2D1412',
+        'on-error-container': '#FFB4AB',
+      },
+      borderRadius: {
+        'xs': '2px',
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Mulish"', 'sans-serif'],
+        'headline': ['"Mulish"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'panel-toggle': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'panel-toggle': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'panel-toggle': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&amp;family=Mulish:wght@600;700&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary">
+  <div class="min-h-screen flex flex-col bg-surface">
+    <div class="flex-1 flex min-h-0">
+      <!-- Left Sidebar -->
+      <aside class="w-56 shrink-0 bg-surface-panel border-r border-border flex flex-col justify-between min-h-screen">
+        <div class="flex flex-col">
+          <div class="h-14 px-gutter-lg flex items-center justify-between border-b border-border">
+            <a href="../home/Home.html" class="flex items-center gap-gutter-sm px-1">
+              <span class="w-2.5 h-2.5 rounded-xs bg-primary inline-block" aria-hidden="true"></span>
+              <span class="font-headline text-headline-md text-on-surface tracking-tight">muscx</span>
+            </a>
+            <span class="font-mono text-mono-sm text-on-surface-muted">v0.9</span>
+          </div>
+          <nav aria-label="Library navigation" class="p-gutter-md flex flex-col gap-gutter-xs">
+            <a href="../home/Home.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated">
+              <span class="flex items-center gap-gutter-md"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">home</span><span class="font-body text-body-sm">Home</span></span>
+              <span class="font-mono text-mono-sm text-on-surface-muted">1</span>
+            </a>
+            <a href="../album-library/AlbumLibrary.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated">
+              <span class="flex items-center gap-gutter-md"><span class="material-symbols-outlined text-[18px] text-albums" aria-hidden="true">album</span><span class="font-body text-body-sm">Albums</span></span>
+              <span class="font-mono text-mono-sm text-on-surface-muted">2</span>
+            </a>
+            <a href="../artists/Artists.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated">
+              <span class="flex items-center gap-gutter-md"><span class="material-symbols-outlined text-[18px] text-artists" aria-hidden="true">artist</span><span class="font-body text-body-sm">Artists</span></span>
+              <span class="font-mono text-mono-sm text-on-surface-muted">3</span>
+            </a>
+            <a href="../playlist-detail/PlaylistDetail.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated">
+              <span class="flex items-center gap-gutter-md"><span class="material-symbols-outlined text-[18px] text-playlists" aria-hidden="true">queue_music</span><span class="font-body text-body-sm">Playlists</span></span>
+              <span class="font-mono text-mono-sm text-on-surface-muted">4</span>
+            </a>
+            <a href="../search-results/SearchResults.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated">
+              <span class="flex items-center gap-gutter-md"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">favorite</span><span class="font-body text-body-sm">Favorites</span></span>
+              <span class="font-mono text-mono-sm text-on-surface-muted">5</span>
+            </a>
+            <a href="../album-library/AlbumLibrary.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated">
+              <span class="flex items-center gap-gutter-md"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">explore</span><span class="font-body text-body-sm">Discover</span></span>
+              <span class="font-mono text-mono-sm text-on-surface-muted">6</span>
+            </a>
+            <div class="my-gutter-sm border-t border-border"></div>
+            <a href="../settings/Settings.html" class="flex items-center justify-between px-gutter-md py-gutter-sm rounded text-on-surface-secondary hover:text-on-surface hover:bg-surface-elevated">
+              <span class="flex items-center gap-gutter-md"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span><span class="font-body text-body-sm">Settings</span></span>
+              <span class="font-mono text-mono-sm text-on-surface-muted">,</span>
+            </a>
+          </nav>
+        </div>
+        <div class="p-gutter-md pb-24 border-t border-border bg-surface-panel">
+          <a href="../settings/Settings.html" class="block rounded bg-surface-elevated border border-border p-gutter-md hover:border-primary/60">
+            <div class="flex items-center justify-between mb-gutter-xs">
+              <span class="flex items-center gap-gutter-sm"><span class="w-2 h-2 rounded-full bg-albums inline-block" aria-hidden="true"></span><span class="font-label text-label-md text-on-surface">Connected</span></span>
+              <span class="font-mono text-mono-sm text-metadata">OS 1.16</span>
+            </div>
+            <p class="font-mono text-mono-sm text-on-surface-secondary truncate">navidrome.lan:4533</p>
+            <p class="font-mono text-mono-sm text-on-surface-secondary tabular-nums mt-0.5">4,812 tracks · 384 albums</p>
+          </a>
+        </div>
+      </aside>
+
+      <!-- Center Content Column -->
+      <div class="flex-1 flex flex-col min-w-0">
+        <header class="sticky top-0 z-20 h-14 px-gutter-xl bg-surface border-b border-border flex items-center justify-between gap-gutter-lg">
+          <div class="flex items-center gap-gutter-md">
+            <div class="flex items-center gap-gutter-xs">
+              <a href="../home/Home.html" aria-label="Go back" class="w-8 h-8 rounded bg-surface-panel border border-border flex items-center justify-center text-on-surface-secondary hover:text-on-surface"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_back</span></a>
+              <button type="button" aria-label="Go forward" disabled class="w-8 h-8 rounded bg-surface-panel border border-border flex items-center justify-center text-on-surface-muted opacity-50 cursor-not-allowed"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span></button>
+            </div>
+            <span class="font-mono text-mono-sm text-primary">/search?q=night</span>
+          </div>
+          <form action="../search-results/SearchResults.html" class="flex-1 max-w-md">
+            <label class="relative flex items-center w-full">
+              <span class="sr-only">Search library</span>
+              <span class="material-symbols-outlined text-[18px] text-primary absolute left-3 pointer-events-none" aria-hidden="true">search</span>
+              <input type="search" value="night" placeholder="Search tracks, albums, artists..." class="w-full rounded bg-surface-panel border border-primary pl-9 pr-12 py-1.5 font-body text-body-sm text-on-surface placeholder:text-on-surface-muted focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none">
+              <span class="font-mono text-mono-sm text-on-surface-muted bg-surface-elevated border border-border rounded-xs px-1.5 py-0.5 absolute right-2 pointer-events-none">/</span>
+            </label>
+          </form>
+          <div class="flex items-center gap-gutter-sm">
+            <a href="../now-playing-queue/NowPlayingQueue.html" class="inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded bg-surface-panel border border-border text-on-surface-secondary hover:text-primary font-mono text-mono-sm">
+              <span class="material-symbols-outlined text-[16px]" aria-hidden="true">graphic_eq</span>
+              <span>Now playing</span>
+            </a>
+          </div>
+        </header>
+
+        <main class="flex-1 p-gutter-xl pb-24 flex flex-col gap-gutter-xl overflow-y-auto">
+          <!-- Search Header & State Switcher -->
+          <div class="flex flex-wrap items-center justify-between gap-gutter-md border-b border-border pb-gutter-lg">
+            <div>
+              <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">Search results for “night”</h1>
+              <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-surface-secondary mt-1 tabular-nums">Showing 6 of 38 matching tracks · 18ms server query</p>
+            </div>
+            <button type="button" onclick="document.getElementById(&#39;search-results-view&#39;).classList.toggle(&#39;hidden&#39;); document.getElementById(&#39;no-results-view&#39;).classList.toggle(&#39;hidden&#39;);" class="px-gutter-md py-1.5 rounded bg-surface-panel border border-border font-mono text-mono-sm text-on-surface-secondary hover:text-primary hover:border-primary/60">
+              Toggle empty state
+            </button>
+          </div>
+
+          <!-- Populated Search Results -->
+          <div id="search-results-view" class="flex flex-col gap-gutter-lg">
+            <div class="w-full border border-border rounded-md bg-surface-panel overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-border text-on-surface-muted">
+                    <th scope="col" class="py-gutter-sm px-gutter-md w-12 font-mono text-mono-sm font-normal">Play</th>
+                    <th scope="col" class="py-gutter-sm px-gutter-md font-label text-label-md font-medium">Title</th>
+                    <th scope="col" class="py-gutter-sm px-gutter-md font-label text-label-md font-medium">Artist</th>
+                    <th scope="col" class="py-gutter-sm px-gutter-md font-label text-label-md font-medium">Album</th>
+                    <th scope="col" class="py-gutter-sm px-gutter-md font-label text-label-md font-medium text-right w-20">Time</th>
+                    <th scope="col" class="py-gutter-sm px-gutter-md font-label text-label-md font-medium text-right w-24">Actions</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-border/50">
+                  <tr class="hover:bg-surface-elevated">
+                    <td class="py-gutter-sm px-gutter-md"><button type="button" aria-label="Play Night Air" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-secondary hover:text-primary hover:bg-surface-panel"><span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span></button></td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-md text-on-surface font-medium">Night Air</td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-sm text-artists">Jamie Woon</td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-sm text-on-surface-secondary">Mirrorwriting</td>
+                    <td class="py-gutter-sm px-gutter-md font-mono text-mono-sm text-on-surface-secondary text-right tabular-nums">4:12</td>
+                    <td class="py-gutter-sm px-gutter-md text-right"><div class="inline-flex items-center gap-1"><button type="button" aria-label="Favorite" class="w-7 h-7 rounded flex items-center justify-center text-primary"><span class="material-symbols-outlined text-[16px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">favorite</span></button><button type="button" aria-label="Add to queue" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-muted hover:text-on-surface"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">queue_music</span></button></div></td>
+                  </tr>
+                  <tr class="hover:bg-surface-elevated">
+                    <td class="py-gutter-sm px-gutter-md"><button type="button" aria-label="Play Nightfall" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-secondary hover:text-primary hover:bg-surface-panel"><span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span></button></td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-md text-on-surface font-medium">Nightfall</td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-sm text-artists">Kavinsky</td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-sm text-on-surface-secondary">OutRun</td>
+                    <td class="py-gutter-sm px-gutter-md font-mono text-mono-sm text-on-surface-secondary text-right tabular-nums">5:32</td>
+                    <td class="py-gutter-sm px-gutter-md text-right"><div class="inline-flex items-center gap-1"><button type="button" aria-label="Favorite" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-muted hover:text-primary"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">favorite</span></button><button type="button" aria-label="Add to queue" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-muted hover:text-on-surface"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">queue_music</span></button></div></td>
+                  </tr>
+                  <tr class="hover:bg-surface-elevated">
+                    <td class="py-gutter-sm px-gutter-md"><button type="button" aria-label="Play Midnight in a Perfect World" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-secondary hover:text-primary hover:bg-surface-panel"><span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span></button></td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-md text-on-surface font-medium">Midnight in a Perfect World</td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-sm text-artists">DJ Shadow</td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-sm text-on-surface-secondary">Endtroducing.....</td>
+                    <td class="py-gutter-sm px-gutter-md font-mono text-mono-sm text-on-surface-secondary text-right tabular-nums">4:59</td>
+                    <td class="py-gutter-sm px-gutter-md text-right"><div class="inline-flex items-center gap-1"><button type="button" aria-label="Favorite" class="w-7 h-7 rounded flex items-center justify-center text-primary"><span class="material-symbols-outlined text-[16px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">favorite</span></button><button type="button" aria-label="Add to queue" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-muted hover:text-on-surface"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">queue_music</span></button></div></td>
+                  </tr>
+                  <tr class="hover:bg-surface-elevated">
+                    <td class="py-gutter-sm px-gutter-md"><button type="button" aria-label="Play Nightclubbing" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-secondary hover:text-primary hover:bg-surface-panel"><span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span></button></td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-md text-on-surface font-medium">Nightclubbing</td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-sm text-artists">Grace Jones</td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-sm text-on-surface-secondary">Nightclubbing</td>
+                    <td class="py-gutter-sm px-gutter-md font-mono text-mono-sm text-on-surface-secondary text-right tabular-nums">5:05</td>
+                    <td class="py-gutter-sm px-gutter-md text-right"><div class="inline-flex items-center gap-1"><button type="button" aria-label="Favorite" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-muted hover:text-primary"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">favorite</span></button><button type="button" aria-label="Add to queue" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-muted hover:text-on-surface"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">queue_music</span></button></div></td>
+                  </tr>
+                  <tr class="hover:bg-surface-elevated">
+                    <td class="py-gutter-sm px-gutter-md"><button type="button" aria-label="Play Nighttiming" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-secondary hover:text-primary hover:bg-surface-panel"><span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span></button></td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-md text-on-surface font-medium">Nighttiming</td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-sm text-artists">Coconut Records</td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-sm text-on-surface-secondary">Nighttiming</td>
+                    <td class="py-gutter-sm px-gutter-md font-mono text-mono-sm text-on-surface-secondary text-right tabular-nums">2:46</td>
+                    <td class="py-gutter-sm px-gutter-md text-right"><div class="inline-flex items-center gap-1"><button type="button" aria-label="Favorite" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-muted hover:text-primary"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">favorite</span></button><button type="button" aria-label="Add to queue" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-muted hover:text-on-surface"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">queue_music</span></button></div></td>
+                  </tr>
+                  <tr class="hover:bg-surface-elevated">
+                    <td class="py-gutter-sm px-gutter-md"><button type="button" aria-label="Play Round Midnight" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-secondary hover:text-primary hover:bg-surface-panel"><span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span></button></td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-md text-on-surface font-medium">’Round Midnight</td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-sm text-artists">Miles Davis</td>
+                    <td class="py-gutter-sm px-gutter-md font-body text-body-sm text-on-surface-secondary">’Round About Midnight</td>
+                    <td class="py-gutter-sm px-gutter-md font-mono text-mono-sm text-on-surface-secondary text-right tabular-nums">5:55</td>
+                    <td class="py-gutter-sm px-gutter-md text-right"><div class="inline-flex items-center gap-1"><button type="button" aria-label="Favorite" class="w-7 h-7 rounded flex items-center justify-center text-primary"><span class="material-symbols-outlined text-[16px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">favorite</span></button><button type="button" aria-label="Add to queue" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-muted hover:text-on-surface"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">queue_music</span></button></div></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <!-- Load More Pagination -->
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums">6 of 38 loaded</span>
+              <button type="button" class="px-gutter-lg py-gutter-sm rounded bg-surface-elevated border border-border text-on-surface font-label text-label-md hover:border-primary">Load 12 more results</button>
+            </div>
+          </div>
+
+          <!-- No Search Results State (Toggleable) -->
+          <div id="no-results-view" class="hidden rounded-md bg-surface-panel border border-border p-gutter-xl flex flex-col items-center justify-center text-center gap-gutter-md py-16">
+            <span class="material-symbols-outlined text-[36px] text-on-surface-muted" aria-hidden="true">search_off</span>
+            <div>
+              <h2 class="font-headline text-headline-md text-on-surface">No search results</h2>
+              <p class="font-body text-body-sm text-on-surface-secondary mt-1">Nothing in your Navidrome library matched “xylophone-ambient-99”.</p>
+            </div>
+            <button type="button" onclick="document.getElementById(&#39;search-results-view&#39;).classList.remove(&#39;hidden&#39;); document.getElementById(&#39;no-results-view&#39;).classList.add(&#39;hidden&#39;);" class="px-gutter-lg py-gutter-sm rounded bg-surface-elevated border border-border text-primary font-label text-label-md hover:border-primary">Clear search</button>
+          </div>
+        </main>
+      </div>
+
+      <!-- Collapsible Right Queue Panel -->
+      <aside id="queue-panel" class="hidden xl:flex w-72 shrink-0 bg-surface-panel border-l border-border flex-col justify-between">
+        <div class="flex flex-col min-h-0 flex-1">
+          <div class="h-14 px-gutter-lg border-b border-border flex items-center justify-between">
+            <div class="flex items-center gap-gutter-sm"><span class="font-title text-title-md text-on-surface">Queue</span><span class="font-mono text-mono-sm text-on-surface-muted tabular-nums">5</span></div>
+            <a href="../now-playing-queue/NowPlayingQueue.html" class="font-mono text-mono-sm text-primary hover:underline">Expand</a>
+          </div>
+          <div class="p-gutter-md flex flex-col gap-gutter-xs overflow-y-auto">
+            <p class="font-mono text-mono-sm text-on-surface-muted px-gutter-sm py-1">NOW PLAYING</p>
+            <div class="flex items-center gap-gutter-sm p-gutter-sm rounded bg-primary-container/40 border border-primary/50">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAsXjOnY6XM0zftdazJ68D2UE-mvFCtmEyRTcrKmCLqesG-Zjuqy1pllyQ5lCKvvkou8za3dPpl2PMrCaNk_JjzJxpupRl_uc4cDymiWezmhoquGoamyvdNFMT8KMnG7FljMKVAoAI_TZpEZ1L30hHefERP5WWjDlFsGTvg9wo5_4WQSs4r3lOd-R1l-Ayf-Ewogc7BQBQhhQMji87K_h5bz0mQDi9GZgBCihMEcOEAbsGoNxvJW9suXvw0L9dP7w" alt="Untrue" class="w-9 h-9 rounded-xs object-cover shrink-0" data-stitch-original-src="d0cfd3cecdd3def6===../../images/art_untrue.jpg">
+              <div class="min-w-0 flex-1"><p class="font-body text-body-sm text-primary font-medium truncate">Archangel</p><p class="font-mono text-mono-sm text-on-surface-secondary truncate">Burial</p></div>
+              <span class="font-mono text-mono-sm text-primary tabular-nums">3:58</span>
+            </div>
+          </div>
+        </div>
+        <div class="p-gutter-md border-t border-border flex items-center justify-between">
+          <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums">22:04 total</span>
+          <button type="button" class="font-label text-label-md text-on-surface-secondary hover:text-error">Clear</button>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Persistent Bottom Player -->
+    <footer class="sticky bottom-0 z-30 h-20 bg-surface-panel border-t border-border px-gutter-lg grid grid-cols-3 items-center gap-gutter-lg">
+      <div class="flex items-center gap-gutter-md min-w-0">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAsXjOnY6XM0zftdazJ68D2UE-mvFCtmEyRTcrKmCLqesG-Zjuqy1pllyQ5lCKvvkou8za3dPpl2PMrCaNk_JjzJxpupRl_uc4cDymiWezmhoquGoamyvdNFMT8KMnG7FljMKVAoAI_TZpEZ1L30hHefERP5WWjDlFsGTvg9wo5_4WQSs4r3lOd-R1l-Ayf-Ewogc7BQBQhhQMji87K_h5bz0mQDi9GZgBCihMEcOEAbsGoNxvJW9suXvw0L9dP7w" alt="Untrue cover" class="w-12 h-12 rounded-sm object-cover border border-border shrink-0" data-stitch-original-src="d0cfd3cecdd3def6===../../images/art_untrue.jpg">
+        <div class="min-w-0">
+          <a href="../now-playing-queue/NowPlayingQueue.html" class="font-title text-title-md text-on-surface hover:text-primary truncate block">Archangel</a>
+          <a href="../artists/Artists.html" class="font-body text-body-sm text-on-surface-secondary hover:text-artists truncate block">Burial</a>
+        </div>
+        <button type="button" aria-label="Unfavorite Archangel" class="w-8 h-8 rounded flex items-center justify-center text-primary hover:bg-surface-elevated shrink-0"><span class="material-symbols-outlined text-[18px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">favorite</span></button>
+      </div>
+      <div class="flex flex-col items-center gap-1.5">
+        <div class="flex items-center gap-gutter-md">
+          <button type="button" aria-label="Shuffle" class="w-7 h-7 rounded flex items-center justify-center text-on-surface-secondary hover:text-on-surface"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">shuffle</span></button>
+          <button type="button" aria-label="Previous track" class="w-8 h-8 rounded flex items-center justify-center text-on-surface hover:bg-surface-elevated"><span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">skip_previous</span></button>
+          <button type="button" aria-label="Pause" class="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center hover:opacity-90"><span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">pause</span></button>
+          <button type="button" aria-label="Next track" class="w-8 h-8 rounded flex items-center justify-center text-on-surface hover:bg-surface-elevated"><span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">skip_next</span></button>
+          <button type="button" aria-label="Repeat" class="w-7 h-7 rounded flex items-center justify-center text-primary hover:bg-surface-elevated"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">repeat</span></button>
+        </div>
+        <div class="w-full max-w-md flex items-center gap-gutter-sm">
+          <span class="font-mono text-mono-sm text-on-surface-secondary tabular-nums">1:42</span>
+          <div class="flex-1 h-1.5 rounded-full bg-surface-elevated border border-border overflow-hidden"><div class="h-full w-2/5 bg-primary rounded-full"></div></div>
+          <span class="font-mono text-mono-sm text-on-surface-muted tabular-nums">3:58</span>
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-gutter-md">
+        <div class="hidden sm:flex items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-[18px] text-on-surface-secondary" aria-hidden="true">volume_up</span>
+          <div class="w-20 h-1.5 rounded-full bg-surface-elevated border border-border overflow-hidden"><div class="h-full w-3/4 bg-on-surface-secondary rounded-full"></div></div>
+        </div>
+        <button type="button" onclick="document.getElementById(&#39;queue-panel&#39;).classList.toggle(&#39;hidden&#39;); document.getElementById(&#39;queue-panel&#39;).classList.toggle(&#39;xl:flex&#39;);" aria-label="Toggle queue panel" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1.5 rounded bg-surface-elevated border border-border text-primary hover:border-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">queue_music</span><span class="font-mono text-mono-sm">Q</span></button>
+      </div>
+    </footer>
+  </div>
+
+
+</body></html>
