@@ -77,6 +77,7 @@ data class PlayerUiState(
     val serverAddress: String? = null,
     val serverUsername: String? = null,
     val busy: Boolean = false,
+    val refreshing: Boolean = false,
     val status: String = "",
     val error: Boolean = false,
     val albums: List<FfiAlbum> = emptyList(),
@@ -165,6 +166,9 @@ class MuscxViewModel(context: Context) : ViewModel() {
     )
 
     private val sessionStore = SessionStore(context.applicationContext)
+    private val coverDiskCache = CoverDiskCache(context.applicationContext)
+    private val queueStore = QueueStore(context.applicationContext)
+    private var localQueueRestored = false
     private var client: MuscxClient? = null
     private var indexBasedQueue: Boolean? = null
     private val trackCache = ConcurrentHashMap<String, FfiTrack>()
@@ -213,6 +217,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
                         controller = c
                         c.addListener(playerListener)
                         syncPlayer()
+                        restoreLocalQueueIfEmpty()
                     }
                     .onFailure { toast("Audio service could not be initialized", true) }
             },
@@ -261,9 +266,14 @@ class MuscxViewModel(context: Context) : ViewModel() {
         val c = client ?: return null
         val loaded = requests.io {
             runCatching {
-                val bytes = c.coverArt(coverId)
+                val diskBytes = coverDiskCache.get(coverId)
+                val bytes =
+                    diskBytes
+                        ?: c.coverArt(coverId).also { downloaded ->
+                            coverDiskCache.put(coverId, downloaded)
+                        }
                 val bitmap =
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
+                    CoverDiskCache.decodeSampled(bytes, 512) ?: return@runCatching null
                 val color = coverColorRgb(bytes)?.toLong() ?: 0x282828L
                 Triple(bitmap.asImageBitmap(), color, bytes)
             }
@@ -312,6 +322,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
                             tab = AppTab.Home,
                         )
                     refreshHome()
+                    restoreLocalQueueIfEmpty()
                 }
                 .onFailure { err ->
                     _ui.value =
@@ -428,6 +439,80 @@ class MuscxViewModel(context: Context) : ViewModel() {
         }
     }
 
+    fun refreshLibrary() {
+        val c = client ?: return
+        if (_ui.value.refreshing) return
+        _ui.value = _ui.value.copy(refreshing = true)
+        requests.scope.launch {
+            val result = requests.io {
+                runCatching {
+                    val lib = c.library()
+                    val recent = runCatching { c.albums("recent", 4u) }.getOrDefault(emptyList())
+                    val frequent = runCatching { c.albums("frequent", 8u) }.getOrDefault(emptyList())
+                    val random = runCatching { c.albums("random", 8u) }.getOrDefault(emptyList())
+                    val artists = runCatching { c.starred().artists }.getOrDefault(emptyList())
+                    Triple(lib, arrayOf(recent, frequent, random), artists)
+                }
+            }
+            result
+                .onSuccess { (lib, lists, artists) ->
+                    _ui.value =
+                        _ui.value.copy(
+                            albums = lib.albums,
+                            artists = lib.artists,
+                            playlists = lib.playlists,
+                            recentAlbums = lists[0],
+                            frequentAlbums = lists[1],
+                            randomAlbums = lists[2],
+                            favoriteArtists = artists,
+                            refreshing = false,
+                        )
+                }
+                .onFailure { err ->
+                    _ui.value = _ui.value.copy(refreshing = false)
+                    toast(err.message ?: "Could not refresh library", true)
+                }
+        }
+    }
+
+    fun saveLocalQueue() {
+        val s = _ui.value
+        val tracks = s.queue
+        val idx = s.currentIndex ?: 0
+        if (tracks.isEmpty()) return
+        val snap =
+            QueueStore.Snapshot(
+                tracks = tracks,
+                currentIndex = idx.coerceIn(0, tracks.lastIndex),
+                positionMs = s.positionMs.coerceAtLeast(0L),
+                shuffle = s.shuffle,
+                repeat = s.repeat,
+            )
+        scope.launch(Dispatchers.IO) { queueStore.save(snap) }
+    }
+
+    private fun restoreLocalQueueIfEmpty() {
+        if (localQueueRestored) return
+        if (client == null || controller == null) return
+        if (_ui.value.queue.isNotEmpty()) {
+            localQueueRestored = true
+            return
+        }
+        localQueueRestored = true
+        requests.scope.launch {
+            val snap = requests.io { queueStore.load() } ?: return@launch
+            if (_ui.value.queue.isNotEmpty() || incoming != null) return@launch
+            _ui.value = _ui.value.copy(shuffle = snap.shuffle, repeat = snap.repeat)
+            loadPlayback(
+                tracks = snap.tracks,
+                startIndex = snap.currentIndex,
+                positionMs = snap.positionMs,
+                autoplay = false,
+                claim = false,
+            )
+        }
+    }
+
     fun shuffleLibrary() {
         val c = client ?: return
         requests.scope.launch {
@@ -459,6 +544,9 @@ class MuscxViewModel(context: Context) : ViewModel() {
         trackCache.clear()
         coverCache.evictAll()
         coverBytesCache.evictAll()
+        coverDiskCache.clear()
+        queueStore.clear()
+        localQueueRestored = false
         failedCovers.clear()
         scrobbleNowPlayingKey = null
         scrobbleSubmittedKey = null
@@ -1291,6 +1379,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
                 playing = false,
                 positionMs = 0L,
             )
+        scope.launch(Dispatchers.IO) { queueStore.clear() }
     }
 
     fun loadLyricsForCurrent() {
@@ -1457,6 +1546,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
             player.prepare()
             pendingAutoplay = autoplay
         }
+        saveLocalQueue()
         return true
     }
 
@@ -1466,6 +1556,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
         if (player.playWhenReady) {
             player.pause()
             pendingAutoplay = false
+            saveLocalQueue()
             saveRemoteQueue(silent = true)
         } else {
             val s = _ui.value

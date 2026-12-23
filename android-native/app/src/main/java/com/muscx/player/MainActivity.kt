@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -96,7 +99,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        if (!isChangingConfigurations) viewModel.setVisible(false)
+        if (!isChangingConfigurations) {
+            viewModel.saveLocalQueue()
+            viewModel.setVisible(false)
+        }
         super.onStop()
     }
 }
@@ -124,6 +130,10 @@ private fun MuscxApp(vm: MuscxViewModel) {
                 AppTab.NowPlaying,
                 AppTab.Lyrics,
             )
+
+    val homeScrollState = rememberScrollState()
+    val searchListState = rememberLazyListState()
+    val libraryGridState = rememberLazyGridState()
 
     // Hide the floating navigation pill when scrolling down; show again when scrolling up
     // or switching tabs. The floating mini-player remains visible at all times.
@@ -172,9 +182,9 @@ private fun MuscxApp(vm: MuscxViewModel) {
 
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     when (ui.tab) {
-                        AppTab.Home -> HomeScreen(vm, ui)
-                        AppTab.Search -> SearchScreen(vm, ui)
-                        AppTab.Library -> LibraryScreen(vm, ui)
+                        AppTab.Home -> HomeScreen(vm, ui, homeScrollState)
+                        AppTab.Search -> SearchScreen(vm, ui, searchListState)
+                        AppTab.Library -> LibraryScreen(vm, ui, libraryGridState)
                         AppTab.AlbumDetail -> CollectionDetailScreen(vm, ui, isPlaylist = false)
                         AppTab.PlaylistDetail -> CollectionDetailScreen(vm, ui, isPlaylist = true)
                         AppTab.ArtistDetail -> ArtistDetailScreen(vm, ui)

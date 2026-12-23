@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,16 +109,27 @@ private fun EmptyCollection(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryHubScreen(vm: MuscxViewModel, ui: PlayerUiState) {
+fun LibraryHubScreen(
+    vm: MuscxViewModel,
+    ui: PlayerUiState,
+    gridState: LazyGridState = rememberLazyGridState(),
+) {
     val columns = (LocalConfiguration.current.screenWidthDp / 200).coerceAtLeast(2)
     val width =
         ((LocalConfiguration.current.screenWidthDp - 40 - (columns - 1) * 16).toFloat() / columns)
             .dp
     var options by remember { mutableStateOf(false) }
-    LazyVerticalGrid(
-        GridCells.Fixed(columns),
+    PullToRefreshBox(
+        isRefreshing = ui.refreshing,
+        onRefresh = { vm.refreshLibrary() },
         modifier = Modifier.fillMaxSize(),
+    ) {
+        LazyVerticalGrid(
+            GridCells.Fixed(columns),
+            state = gridState,
+            modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 200.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -203,6 +215,7 @@ fun LibraryHubScreen(vm: MuscxViewModel, ui: PlayerUiState) {
                 )
             }
         }
+    }
     }
 }
 

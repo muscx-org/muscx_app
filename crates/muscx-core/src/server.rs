@@ -225,8 +225,29 @@ impl Server {
         ))
     }
     pub fn library(&self) -> Result<Library> {
-        let root = self.get("getAlbumList2", &[("type", "newest"), ("size", "500")])?;
-        let albums: Vec<Album> = decode_list(&root["albumList2"]["album"])?;
+        const PAGE_SIZE: usize = 500;
+        const MAX_ALBUMS: usize = 10_000;
+        let mut albums: Vec<Album> = Vec::new();
+        let mut offset = 0usize;
+        while offset < MAX_ALBUMS {
+            let size_str = PAGE_SIZE.to_string();
+            let offset_str = offset.to_string();
+            let root = self.get(
+                "getAlbumList2",
+                &[
+                    ("type", "newest"),
+                    ("size", &size_str),
+                    ("offset", &offset_str),
+                ],
+            )?;
+            let page: Vec<Album> = decode_list(&root["albumList2"]["album"])?;
+            let count = page.len();
+            albums.extend(page);
+            if count < PAGE_SIZE {
+                break;
+            }
+            offset += count;
+        }
         let root = self.get("getArtists", &[])?;
         let mut artists: Vec<Artist> = Vec::new();
         if let Some(indices) = root["artists"]["index"].as_array() {
@@ -901,6 +922,62 @@ mod tests {
         assert_eq!(info.similar_artist[0].name, "Pritam");
         assert_eq!(info.similar_artist[0].cover_art, "ar2-cover");
         assert_eq!(info.similar_artist[1].name, "Atif Aslam");
+        worker.join().unwrap();
+    }
+
+    #[test]
+    fn library_paginates_get_album_list2_until_short_page() {
+        use std::{
+            io::{Read, Write},
+            net::TcpListener,
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let worker = std::thread::spawn(move || {
+            for step in 0..4 {
+                let (mut socket, _) = listener.accept().unwrap();
+                let mut buf = [0; 4096];
+                let len = socket.read(&mut buf).unwrap();
+                let req = String::from_utf8_lossy(&buf[..len]);
+                let body = match step {
+                    0 => {
+                        assert!(req.starts_with("GET /rest/getAlbumList2.view?"));
+                        assert!(req.contains("offset=0"));
+                        let items: Vec<String> = (0..500)
+                            .map(|i| format!(r#"{{"id":"a{i}","name":"Album {i}"}}"#))
+                            .collect();
+                        format!(
+                            r#"{{"subsonic-response":{{"status":"ok","albumList2":{{"album":[{}]}}}}}}"#,
+                            items.join(",")
+                        )
+                    }
+                    1 => {
+                        assert!(req.starts_with("GET /rest/getAlbumList2.view?"));
+                        assert!(req.contains("offset=500"));
+                        r#"{"subsonic-response":{"status":"ok","albumList2":{"album":[{"id":"a500","name":"Album 500"}]}}}"#.to_owned()
+                    }
+                    2 => {
+                        assert!(req.starts_with("GET /rest/getArtists.view?"));
+                        r#"{"subsonic-response":{"status":"ok","artists":{"index":[]}}}"#.to_owned()
+                    }
+                    _ => {
+                        assert!(req.starts_with("GET /rest/getPlaylists.view?"));
+                        r#"{"subsonic-response":{"status":"ok","playlists":{"playlist":[]}}}"#
+                            .to_owned()
+                    }
+                };
+                write!(
+                    socket,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        let server = Server::new(&format!("http://{address}/"), "test", "test", false).unwrap();
+        let lib = server.library().unwrap();
+        assert_eq!(lib.albums.len(), 501);
+        assert_eq!(lib.albums[500].id, "a500");
         worker.join().unwrap();
     }
 }

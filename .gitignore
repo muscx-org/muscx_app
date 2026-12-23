@@ -7,4 +7,4 @@
 /android-native/app/build/
 /android-native/local.properties
 /android-native/app/src/main/jniLibs/
-/.idea/
+**/.idea/

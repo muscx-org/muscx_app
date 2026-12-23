@@ -25,6 +25,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -46,6 +50,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -104,15 +109,25 @@ private fun qualityBadgeText(track: FfiTrack?): String? {
     return "$suffix$depth"
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(vm: MuscxViewModel, ui: PlayerUiState) {
-    Column(
-        modifier =
-            Modifier.fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+fun HomeScreen(
+    vm: MuscxViewModel,
+    ui: PlayerUiState,
+    scrollState: ScrollState = rememberScrollState(),
+) {
+    PullToRefreshBox(
+        isRefreshing = ui.refreshing,
+        onRefresh = { vm.refreshLibrary() },
+        modifier = Modifier.fillMaxSize(),
     ) {
+        Column(
+            modifier =
+                Modifier.fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
         Column {
             Row(
                 Modifier.fillMaxWidth(),
@@ -271,10 +286,15 @@ fun HomeScreen(vm: MuscxViewModel, ui: PlayerUiState) {
 
         SpacerH(176.dp)
     }
+    }
 }
 
 @Composable
-fun SearchScreen(vm: MuscxViewModel, ui: PlayerUiState) {
+fun SearchScreen(
+    vm: MuscxViewModel,
+    ui: PlayerUiState,
+    listState: LazyListState = rememberLazyListState(),
+) {
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -367,7 +387,7 @@ fun SearchScreen(vm: MuscxViewModel, ui: PlayerUiState) {
             val showSongs = ui.searchFilter in listOf(SearchFilter.All, SearchFilter.Songs)
             val showPlaylists = ui.searchFilter in listOf(SearchFilter.All, SearchFilter.Playlists)
 
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (showArtists && results.artists.isNotEmpty()) {
                     item { SectionHeader("Artists") }
                     items(
@@ -533,7 +553,12 @@ fun SearchScreen(vm: MuscxViewModel, ui: PlayerUiState) {
     }
 }
 
-@Composable fun LibraryScreen(vm: MuscxViewModel, ui: PlayerUiState) = LibraryHubScreen(vm, ui)
+@Composable
+fun LibraryScreen(
+    vm: MuscxViewModel,
+    ui: PlayerUiState,
+    gridState: LazyGridState = rememberLazyGridState(),
+) = LibraryHubScreen(vm, ui, gridState)
 
 @Composable
 fun CollectionDetailScreen(
