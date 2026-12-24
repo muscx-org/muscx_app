@@ -169,7 +169,7 @@ fun QuickAlbumBanner(
     Row(
         modifier =
             modifier
-                .height(56.dp)
+                .height(64.dp)
                 .clip(RoundedCornerShape(MuscxRadius.Art))
                 .background(MuscxColors.SurfaceContainer)
                 .clickable(onClick = onClick),
@@ -179,7 +179,7 @@ fun QuickAlbumBanner(
             vm = vm,
             coverId = album.coverArt,
             title = album.name,
-            size = 56.dp,
+            size = 64.dp,
             cornerRadius = 0.dp,
         )
         Column(
@@ -188,13 +188,14 @@ fun QuickAlbumBanner(
         ) {
             Text(
                 text = album.name,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
+                style = MaterialTheme.typography.labelLarge.copy(lineHeight = 16.sp),
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = album.artist,
                 style = MaterialTheme.typography.labelSmall,
+                color = MuscxColors.OnSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -222,13 +223,14 @@ fun AlbumRailCard(
         )
         Text(
             text = album.name,
-            style = MaterialTheme.typography.titleSmall,
-            maxLines = 1,
+            style = MaterialTheme.typography.titleSmall.copy(lineHeight = 18.sp),
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = album.artist,
             style = MaterialTheme.typography.labelMedium,
+            color = MuscxColors.OnSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -373,7 +375,7 @@ fun MiniPlayerBar(
                 if (playing) "Pause" else "Play",
                 onTogglePlay,
                 outlined = false,
-                size = 40.dp,
+                size = 48.dp,
                 iconSize = 28.dp,
             )
             CircleIconButton(
@@ -381,7 +383,7 @@ fun MiniPlayerBar(
                 "Next track",
                 { vm.nextTrack() },
                 outlined = false,
-                size = 40.dp,
+                size = 48.dp,
                 iconSize = 24.dp,
             )
         }

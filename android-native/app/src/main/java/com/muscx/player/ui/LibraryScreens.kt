@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -19,11 +20,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.muscx.player.*
 import com.muscx.player.R
+import uniffi.muscx_ffi.FfiTrack
 
 @Composable
 private fun PageHeading(
@@ -123,6 +130,94 @@ fun LibraryHubScreen(
     var options by remember { mutableStateOf(false) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
+    var showSortSheet by remember { mutableStateOf(false) }
+    var menuTrack by remember { mutableStateOf<FfiTrack?>(null) }
+
+    val activeView = ui.libraryView
+    LaunchedEffect(activeView) {
+        if (activeView == LibraryKind.Songs && ui.collectionResults == null && ui.serverName != null) {
+            vm.loadLibrarySongs()
+        }
+    }
+
+    val sortedAlbums =
+        remember(ui.albums, ui.librarySort, ui.libraryFilterFavorites, ui.favoriteOverrides) {
+            val base =
+                if (ui.libraryFilterFavorites) {
+                    ui.albums.filter { ui.favoriteOverrides[it.id] ?: it.starred.isNotBlank() }
+                } else {
+                    ui.albums
+                }
+            when (ui.librarySort) {
+                LibrarySort.RECENT -> base
+                LibrarySort.NAME_ASC -> base.sortedBy { it.name.lowercase() }
+                LibrarySort.NAME_DESC -> base.sortedByDescending { it.name.lowercase() }
+                LibrarySort.YEAR_DESC -> base.sortedByDescending { it.year }
+                LibrarySort.ARTIST -> base.sortedBy { it.artist.lowercase() }
+            }
+        }
+    val sortedArtists =
+        remember(ui.artists, ui.librarySort, ui.libraryFilterFavorites, ui.artistFavoriteOverrides) {
+            val base =
+                if (ui.libraryFilterFavorites) {
+                    ui.artists.filter {
+                        ui.artistFavoriteOverrides[it.id] ?: it.starred.isNotBlank()
+                    }
+                } else {
+                    ui.artists
+                }
+            when (ui.librarySort) {
+                LibrarySort.NAME_DESC -> base.sortedByDescending { it.name.lowercase() }
+                else -> base.sortedBy { it.name.lowercase() }
+            }
+        }
+    val sortedPlaylists =
+        remember(ui.playlists, ui.librarySort) {
+            when (ui.librarySort) {
+                LibrarySort.NAME_ASC -> ui.playlists.sortedBy { it.name.lowercase() }
+                LibrarySort.NAME_DESC -> ui.playlists.sortedByDescending { it.name.lowercase() }
+                else -> ui.playlists
+            }
+        }
+    val sortedSongs =
+        remember(
+            ui.collectionResults,
+            ui.downloadedTracks,
+            ui.librarySort,
+            ui.libraryFilterFavorites,
+            ui.libraryFilterDownloaded,
+            ui.trackFavoriteOverrides,
+        ) {
+            val source =
+                if (ui.libraryFilterDownloaded) ui.downloadedTracks
+                else ui.collectionResults?.tracks.orEmpty()
+            val filtered =
+                if (ui.libraryFilterFavorites) {
+                    source.filter { ui.trackFavoriteOverrides[it.id] ?: it.starred.isNotBlank() }
+                } else {
+                    source
+                }
+            when (ui.librarySort) {
+                LibrarySort.NAME_ASC -> filtered.sortedBy { it.title.lowercase() }
+                LibrarySort.NAME_DESC -> filtered.sortedByDescending { it.title.lowercase() }
+                LibrarySort.ARTIST -> filtered.sortedBy { it.artist.lowercase() }
+                else -> filtered
+            }
+        }
+
+    val itemCountLabel =
+        when (activeView) {
+            LibraryKind.Albums ->
+                "${sortedAlbums.size} ${if (sortedAlbums.size == 1) "album" else "albums"}"
+            LibraryKind.Artists ->
+                "${sortedArtists.size} ${if (sortedArtists.size == 1) "artist" else "artists"}"
+            LibraryKind.Playlists ->
+                "${sortedPlaylists.size} ${if (sortedPlaylists.size == 1) "playlist" else "playlists"}"
+            LibraryKind.Songs ->
+                "${sortedSongs.size} ${if (sortedSongs.size == 1) "song" else "songs"}"
+            else -> ""
+        }
+
     PullToRefreshBox(
         isRefreshing = ui.refreshing,
         onRefresh = { vm.refreshLibrary() },
@@ -132,118 +227,326 @@ fun LibraryHubScreen(
             GridCells.Fixed(columns),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 200.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                PageHeading(
-                    "Library",
-                    trailing = {
-                        Box {
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 188.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    PageHeading(
+                        "Library",
+                        trailing = {
                             CircleIconButton(
-                                R.drawable.ic_more_vert,
-                                "Library options",
-                                { options = true },
+                                R.drawable.ic_add,
+                                "New playlist",
+                                {
+                                    newPlaylistName = ""
+                                    showCreatePlaylist = true
+                                },
                             )
-                            DropdownMenu(
-                                expanded = options,
-                                onDismissRequest = { options = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("New playlist") },
-                                    onClick = {
-                                        options = false
-                                        newPlaylistName = ""
-                                        showCreatePlaylist = true
-                                    },
+                            Box {
+                                CircleIconButton(
+                                    R.drawable.ic_more_vert,
+                                    "Library options",
+                                    { options = true },
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("Favorites") },
-                                    onClick = {
-                                        options = false
-                                        vm.openCollection(LibraryKind.Favorites)
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Downloads") },
-                                    onClick = {
-                                        options = false
-                                        vm.openCollection(LibraryKind.Downloads)
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Playback queue") },
-                                    onClick = {
-                                        options = false
-                                        vm.openOverlay(AppTab.Queue)
-                                    },
-                                )
-                            }
-                        }
-                        CircleIconButton(
-                            R.drawable.ic_settings,
-                            "Account and settings",
-                            { vm.openOverlay(AppTab.Settings) },
-                        )
-                    },
-                )
-                Column {
-                    listOf(
-                            Triple(LibraryKind.Playlists, R.drawable.ic_queue_music, "Playlists"),
-                            Triple(LibraryKind.Artists, R.drawable.ic_mic, "Artists"),
-                            Triple(LibraryKind.Albums, R.drawable.ic_album, "Albums"),
-                            Triple(LibraryKind.Songs, R.drawable.ic_music_note, "Songs"),
-                            Triple(LibraryKind.Favorites, R.drawable.ic_star_outline, "Favorites"),
-                            Triple(LibraryKind.Downloads, R.drawable.ic_download, "Downloads"),
-                        )
-                        .forEach { (kind, icon, label) ->
-                            val detail =
-                                if (kind == LibraryKind.Downloads && ui.downloadedTracks.isNotEmpty()) {
-                                    "${ui.downloadedTracks.size} tracks · ${formatBytes(ui.downloadsTotalBytes)}"
-                                } else {
-                                    null
+                                DropdownMenu(
+                                    expanded = options,
+                                    onDismissRequest = { options = false },
+                                    modifier = Modifier.background(MuscxColors.SurfaceContainerHigh),
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Favorites") },
+                                        onClick = {
+                                            options = false
+                                            vm.openCollection(LibraryKind.Favorites)
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Downloads") },
+                                        onClick = {
+                                            options = false
+                                            vm.openCollection(LibraryKind.Downloads)
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Playback queue") },
+                                        onClick = {
+                                            options = false
+                                            vm.openOverlay(AppTab.Queue)
+                                        },
+                                    )
                                 }
-                            LibraryLink(label, detail = detail, icon = icon) {
-                                vm.openCollection(kind)
+                            }
+                            CircleIconButton(
+                                R.drawable.ic_settings,
+                                "Account and settings",
+                                { vm.openOverlay(AppTab.Settings) },
+                            )
+                        },
+                    )
+
+                    if (ui.serverName == null) {
+                        EmptyCollection(
+                            "Your music lives here",
+                            "Connect your server to browse albums, artists, songs, and playlists.",
+                            vm,
+                            connect = true,
+                        )
+                    } else {
+                        // Direct collection switcher pills
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(
+                                listOf(
+                                    LibraryKind.Albums,
+                                    LibraryKind.Artists,
+                                    LibraryKind.Playlists,
+                                    LibraryKind.Songs,
+                                )
+                            ) { kind ->
+                                val isSelected = activeView == kind
+                                Box(
+                                    modifier =
+                                        Modifier.minimumInteractiveComponentSize()
+                                            .height(38.dp)
+                                            .clip(RoundedCornerShape(MuscxRadius.Pill))
+                                            .background(
+                                                if (isSelected) MuscxColors.PrimaryContainer
+                                                else MuscxColors.SurfaceContainer
+                                            )
+                                            .semantics {
+                                                selected = isSelected
+                                                role = Role.Tab
+                                            }
+                                            .clickable { vm.setLibraryView(kind) }
+                                            .padding(horizontal = 16.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        kind.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color =
+                                            if (isSelected) MuscxColors.OnPrimaryContainer
+                                            else MuscxColors.OnSurface,
+                                    )
+                                }
+                            }
+                            item {
+                                val favActive = ui.libraryFilterFavorites
+                                Box(
+                                    modifier =
+                                        Modifier.minimumInteractiveComponentSize()
+                                            .height(38.dp)
+                                            .clip(RoundedCornerShape(MuscxRadius.Pill))
+                                            .background(
+                                                if (favActive) MuscxColors.Tertiary.copy(alpha = 0.2f)
+                                                else MuscxColors.SurfaceContainer
+                                            )
+                                            .clickable { vm.toggleLibraryFilterFavorites() }
+                                            .padding(horizontal = 14.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        "Favorites",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color =
+                                            if (favActive) MuscxColors.Tertiary
+                                            else MuscxColors.OnSurfaceVariant,
+                                    )
+                                }
+                            }
+                            item {
+                                val dlCount = ui.downloadedTracks.size
+                                Box(
+                                    modifier =
+                                        Modifier.minimumInteractiveComponentSize()
+                                            .height(38.dp)
+                                            .clip(RoundedCornerShape(MuscxRadius.Pill))
+                                            .background(MuscxColors.SurfaceContainer)
+                                            .clickable { vm.openCollection(LibraryKind.Downloads) }
+                                            .padding(horizontal = 14.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        if (dlCount > 0) "Downloads ($dlCount)" else "Downloads",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MuscxColors.OnSurfaceVariant,
+                                    )
+                                }
                             }
                         }
+
+                        // Count + Sort + View mode bar
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                itemCountLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MuscxColors.OnSurfaceVariant,
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Row(
+                                    modifier =
+                                        Modifier.clip(RoundedCornerShape(MuscxRadius.Pill))
+                                            .clickable { showSortSheet = true }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_sort),
+                                        contentDescription = "Sort library",
+                                        tint = MuscxColors.OnSurfaceVariant,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        ui.librarySort.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MuscxColors.OnSurface,
+                                    )
+                                }
+                                if (activeView == LibraryKind.Albums) {
+                                    IconButton(onClick = { vm.toggleLibraryGrid() }) {
+                                        Icon(
+                                            painter =
+                                                painterResource(
+                                                    if (ui.libraryGrid) R.drawable.ic_list_view
+                                                    else R.drawable.ic_grid_view
+                                                ),
+                                            contentDescription =
+                                                if (ui.libraryGrid) "Switch to list view"
+                                                else "Switch to grid view",
+                                            tint = MuscxColors.OnSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-                if (ui.serverName != null) SectionHeader("Recently added")
-                else
-                    EmptyCollection(
-                        "Your music lives here",
-                        "Connect your server to browse albums, artists and playlists.",
-                        vm,
-                        connect = true,
+            }
+
+            if (ui.serverName != null) {
+                when (activeView) {
+                    LibraryKind.Albums -> {
+                        if (ui.libraryGrid) {
+                            items(sortedAlbums, key = { "album-${it.id}" }) { album ->
+                                AlbumRailCard(vm, album, { vm.openAlbum(album) }, width)
+                            }
+                        } else {
+                            items(
+                                sortedAlbums,
+                                key = { "album-row-${it.id}" },
+                                span = { GridItemSpan(maxLineSpan) },
+                            ) { album ->
+                                CatalogRow(vm, album.name, album.artist, album.coverArt) {
+                                    vm.openAlbum(album)
+                                }
+                            }
+                        }
+                    }
+                    LibraryKind.Artists -> {
+                        items(
+                            sortedArtists,
+                            key = { "artist-${it.id}" },
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) { artist ->
+                            CatalogRow(
+                                vm,
+                                artist.name,
+                                "${artist.albumCount} ${if (artist.albumCount == 1u) "album" else "albums"}",
+                                artist.coverArt,
+                                true,
+                            ) {
+                                vm.openArtist(artist.id, artist.name, artist.coverArt)
+                            }
+                        }
+                    }
+                    LibraryKind.Playlists -> {
+                        items(
+                            sortedPlaylists,
+                            key = { "playlist-${it.id}" },
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) { playlist ->
+                            CatalogRow(
+                                vm,
+                                playlist.name,
+                                "${playlist.songCount} ${if (playlist.songCount == 1u) "song" else "songs"}",
+                                playlist.coverArt,
+                            ) {
+                                vm.openPlaylist(playlist)
+                            }
+                        }
+                    }
+                    LibraryKind.Songs -> {
+                        if (ui.collectionBusy && sortedSongs.isEmpty()) {
+                            item(span = { GridItemSpan(maxLineSpan) }) {
+                                LinearProgressIndicator(
+                                    Modifier.fillMaxWidth(),
+                                    color = MuscxColors.Primary,
+                                )
+                            }
+                        }
+                        items(
+                            sortedSongs,
+                            key = { "song-${it.id}" },
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) { track ->
+                            TrackRow(
+                                vm = vm,
+                                track = track,
+                                index = null,
+                                active = ui.currentTrack?.id == track.id,
+                                showCover = true,
+                                onClick = { vm.playTracks(sortedSongs, sortedSongs.indexOf(track)) },
+                                onMore = { menuTrack = track },
+                            )
+                        }
+                    }
+                    else -> {}
+                }
+            }
+        }
+    }
+
+    menuTrack?.let { tr ->
+        TrackOptionsSheet(vm = vm, ui = ui, track = tr, onDismiss = { menuTrack = null })
+    }
+
+    if (showSortSheet) {
+        SingleChoiceSheet(
+            title = "Sort by",
+            options =
+                LibrarySort.entries.map { sort ->
+                    Triple(
+                        sort.name,
+                        sort.label,
+                        when (sort) {
+                            LibrarySort.RECENT -> "Keep your server's recent order."
+                            LibrarySort.NAME_ASC -> "Sort alphabetically from A to Z."
+                            LibrarySort.NAME_DESC -> "Sort reverse alphabetically from Z to A."
+                            LibrarySort.YEAR_DESC -> "Show newer releases first."
+                            LibrarySort.ARTIST -> "Group items by artist name."
+                        },
                     )
-            }
-        }
-        items(ui.albums.take(10), key = { "album-${it.id}" }) { album ->
-            AlbumRailCard(vm, album, { vm.openAlbum(album) }, width)
-        }
-        items(ui.playlists.take(6), key = { "playlist-${it.id}" }) { playlist ->
-            Column(
-                Modifier.width(width).clickable { vm.openPlaylist(playlist) },
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                CoverArt(vm, playlist.coverArt, playlist.name, width, 10.dp)
-                Text(
-                    playlist.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    "${playlist.songCount} songs",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MuscxColors.OnSurfaceVariant,
-                )
-            }
-        }
+                },
+            selectedKey = ui.librarySort.name,
+            onSelect = {
+                vm.setLibrarySort(LibrarySort.valueOf(it))
+                showSortSheet = false
+            },
+            onDismiss = { showSortSheet = false },
+        )
     }
-    }
+
     if (showCreatePlaylist) {
         AlertDialog(
             onDismissRequest = { showCreatePlaylist = false },
@@ -302,9 +605,14 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
     var showClearDownloadsConfirm by remember { mutableStateOf(false) }
+    var menuTrack by remember { mutableStateOf<FfiTrack?>(null) }
+    val showSearchField =
+        ui.collectionKind != LibraryKind.Downloads ||
+            ui.downloadedTracks.isNotEmpty() ||
+            ui.downloadTasks.isNotEmpty()
     Column(
         Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(top = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         PageHeading(
             ui.collectionKind.label,
@@ -328,21 +636,23 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
                 }
             },
         )
-        TextField(
-            value = ui.collectionQuery,
-            onValueChange = { vm.updateCollectionQuery(it) },
-            placeholder = { Text("Search ${ui.collectionKind.label.lowercase()}") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors =
-                TextFieldDefaults.colors(
-                    focusedContainerColor = MuscxColors.SurfaceContainer,
-                    unfocusedContainerColor = MuscxColors.SurfaceContainer,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-        )
+        if (showSearchField) {
+            TextField(
+                value = ui.collectionQuery,
+                onValueChange = { vm.updateCollectionQuery(it) },
+                placeholder = { Text("Search ${ui.collectionKind.label.lowercase()}") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors =
+                    TextFieldDefaults.colors(
+                        focusedContainerColor = MuscxColors.SurfaceContainer,
+                        unfocusedContainerColor = MuscxColors.SurfaceContainer,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                    ),
+            )
+        }
         if (ui.serverName == null && ui.collectionKind != LibraryKind.Downloads) {
             EmptyCollection(
                 "Your collection starts here",
@@ -549,11 +859,29 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
                     }
                     if (downloaded.isEmpty() && activeTasks.isEmpty() && failedTasks.isEmpty()) {
                         item {
-                            EmptyCollection(
-                                "No downloads yet",
-                                "Download songs, albums, or playlists from their menu for offline playback.",
-                                vm,
-                            )
+                            Column(
+                                modifier =
+                                    Modifier.fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(MuscxColors.SurfaceContainer)
+                                        .padding(24.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    "Offline listening",
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                Text(
+                                    "Download songs, albums, or playlists from their menu to listen without an internet connection.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MuscxColors.OnSurfaceVariant,
+                                )
+                                PillButton(
+                                    "Browse music",
+                                    primary = true,
+                                    onClick = { vm.setTab(AppTab.Library) },
+                                )
+                            }
                         }
                     }
                 }
@@ -615,6 +943,7 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
                             ui.currentTrack?.id == track.id,
                             true,
                             onClick = { vm.playTracks(tracks, tracks.indexOf(track)) },
+                            onMore = { menuTrack = track },
                         )
                     }
                     if (
@@ -632,6 +961,9 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
                         }
                 }
         }
+    }
+    menuTrack?.let { tr ->
+        TrackOptionsSheet(vm = vm, ui = ui, track = tr, onDismiss = { menuTrack = null })
     }
     if (showCreatePlaylist) {
         AlertDialog(
@@ -710,6 +1042,7 @@ private fun CatalogRow(
 @Composable
 fun SettingsScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiState) {
     var activePicker by remember { mutableStateOf<String?>(null) }
+    var showHandoffDialog by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
@@ -793,31 +1126,15 @@ fun SettingsScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiStat
             }
         }
         SettingsSection("Advanced") {
-            Text(
-                connect.status,
-                style = MaterialTheme.typography.labelMedium,
-                color =
-                    if (connect.connected) MuscxColors.Tertiary else MuscxColors.OnSurfaceVariant,
-            )
-            OutlinedTextField(
-                value = ui.relayUrl,
-                onValueChange = { vm.setRelayUrl(it) },
-                label = { Text("Handoff relay WebSocket URL") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillButton(
-                    text = if (connect.connected) "Reconnect" else "Connect relay",
-                    primary = true,
-                    onClick = { vm.connectBridge.connect(ui.relayUrl) },
-                )
-                if (connect.connected) {
-                    PillButton(text = "Disconnect", onClick = { vm.connectBridge.disconnect() })
-                }
+            LibraryLink(
+                "Cross-device handoff",
+                if (connect.connected) "Connected · ${connect.devices.size} other devices"
+                else "Not connected",
+            ) {
+                showHandoffDialog = true
             }
             Text(
-                "Saved securely with Android Keystore. Automatically reconnects if dropped.",
+                "Move active playback between your phone and desktop app over a handoff relay.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MuscxColors.OnSurfaceVariant,
             )
@@ -843,6 +1160,55 @@ fun SettingsScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiStat
             )
         }
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (showHandoffDialog) {
+        AlertDialog(
+            onDismissRequest = { showHandoffDialog = false },
+            containerColor = MuscxColors.SurfaceContainerHigh,
+            title = { Text("Cross-device handoff") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "Connect to a muscx-relay server to transfer your queue and playback between devices. This URL is stored securely in Android Keystore.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MuscxColors.OnSurfaceVariant,
+                    )
+                    Text(
+                        connect.status,
+                        style = MaterialTheme.typography.labelMedium,
+                        color =
+                            if (connect.connected) MuscxColors.Tertiary
+                            else MuscxColors.OnSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = ui.relayUrl,
+                        onValueChange = { vm.setRelayUrl(it) },
+                        label = { Text("Relay WebSocket URL") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillButton(
+                            text = if (connect.connected) "Reconnect" else "Connect",
+                            primary = true,
+                            onClick = { vm.connectBridge.connect(ui.relayUrl) },
+                        )
+                        if (connect.connected) {
+                            PillButton(
+                                text = "Disconnect",
+                                onClick = { vm.connectBridge.disconnect() },
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHandoffDialog = false }) {
+                    Text("Done", color = MuscxColors.Tertiary)
+                }
+            },
+        )
     }
 
     when (activePicker) {
@@ -930,7 +1296,7 @@ private fun SingleChoiceSheet(
         sheetState = sheetState,
         containerColor = Color(0xFF141414),
         contentColor = MuscxColors.OnSurface,
-        dragHandle = null,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Color.White.copy(alpha = 0.28f)) },
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 22.dp),

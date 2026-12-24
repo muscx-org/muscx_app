@@ -131,6 +131,15 @@ data class PlayerUiState(
     val searchHasMoreSongs: Boolean = false,
     val searchHasMoreAlbums: Boolean = false,
     val searchHasMoreArtists: Boolean = false,
+    val recentSearches: List<String> = emptyList(),
+    val libraryView: LibraryKind = LibraryKind.Albums,
+    val librarySort: LibrarySort = LibrarySort.RECENT,
+    val libraryGrid: Boolean = true,
+    val libraryFilterFavorites: Boolean = false,
+    val libraryFilterDownloaded: Boolean = false,
+    val sleepTimerEndMs: Long = 0L,
+    val sleepTimerEndOfTrack: Boolean = false,
+    val sleepTimerLabel: String? = null,
     val collectionKind: LibraryKind = LibraryKind.Albums,
     val collectionQuery: String = "",
     val collectionResults: FfiSearchResults? = null,
@@ -203,12 +212,16 @@ class MuscxViewModel(context: Context) : ViewModel() {
     private val sessionStore = SessionStore(context.applicationContext)
     private val relayPrefs = RelayPrefs(context.applicationContext)
     private val audioPrefs = AudioPrefs(context.applicationContext)
+    private val uiPrefs = UiPrefs(context.applicationContext)
     private val downloadStore = DownloadStore(context.applicationContext)
     private val activeDownloadCalls = ConcurrentHashMap<String, okhttp3.Call>()
     private val activeDownloadJobs = ConcurrentHashMap.newKeySet<Job>()
     private val cancelledDownloads = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var downloadBatchGeneration = 0L
     private var clearedQueueBackup: QueueStore.Snapshot? = null
+    private var removedQueueTrackBackup: Pair<Int, FfiTrack>? = null
+    private var removedPlaylistTrackBackup: Triple<String, Int, FfiTrack>? = null
+    private var sleepTimerTrackKey: String? = null
     private val coverDiskCache = CoverDiskCache(context.applicationContext)
     private val queueStore = QueueStore(context.applicationContext)
     private var localQueueRestored = false
@@ -264,6 +277,10 @@ class MuscxViewModel(context: Context) : ViewModel() {
                 replayGainMode = audioPrefs.replayGainMode,
                 wifiQuality = audioPrefs.wifiQuality,
                 cellularQuality = audioPrefs.cellularQuality,
+                libraryView = uiPrefs.libraryView,
+                librarySort = uiPrefs.librarySort,
+                libraryGrid = uiPrefs.libraryGrid,
+                recentSearches = uiPrefs.loadRecentSearches(),
             )
         relayPrefs.loadUrl()?.let { savedUrl ->
             _ui.value = _ui.value.copy(relayUrl = savedUrl)
@@ -687,16 +704,24 @@ class MuscxViewModel(context: Context) : ViewModel() {
         val result = requests.io { runCatching { c.searchPaged(query, 100u, 0u, 100u, 0u, 100u, 0u) } }
         if (_ui.value.searchQuery.trim() != query) return
         result
-            .onSuccess { res ->
+            .onSuccess { raw ->
+                val res = SearchRanking.rankResults(raw, query)
                 res.tracks.forEach { trackCache[it.id] = it }
+                val recents =
+                    if (res.artists.isNotEmpty() || res.albums.isNotEmpty() || res.tracks.isNotEmpty()) {
+                        uiPrefs.saveRecentSearch(query)
+                    } else {
+                        _ui.value.recentSearches
+                    }
                 _ui.value =
                     _ui.value.copy(
                         searchResults = res,
                         searchBusy = false,
                         searchError = null,
-                        searchHasMoreSongs = res.tracks.size >= 100,
-                        searchHasMoreAlbums = res.albums.size >= 100,
-                        searchHasMoreArtists = res.artists.size >= 100,
+                        searchHasMoreSongs = raw.tracks.size >= 100,
+                        searchHasMoreAlbums = raw.albums.size >= 100,
+                        searchHasMoreArtists = raw.artists.size >= 100,
+                        recentSearches = recents,
                     )
             }
             .onFailure { err ->
@@ -706,6 +731,114 @@ class MuscxViewModel(context: Context) : ViewModel() {
                         searchError = err.message ?: "Search failed. Check your connection.",
                     )
             }
+    }
+
+    fun applyRecentSearch(query: String) {
+        val c = client
+        _ui.value =
+            _ui.value.copy(
+                searchQuery = query,
+                searchFilter = SearchFilter.All,
+                searchError = null,
+            )
+        searchJob?.cancel()
+        if (c == null || query.isBlank()) return
+        searchJob = requests.scope.launch { runSearch(c, query.trim()) }
+    }
+
+    fun clearRecentSearches() {
+        uiPrefs.clearRecentSearches()
+        _ui.value = _ui.value.copy(recentSearches = emptyList())
+    }
+
+    fun setLibraryView(kind: LibraryKind) {
+        uiPrefs.libraryView = kind
+        _ui.value = _ui.value.copy(libraryView = kind)
+        if (kind == LibraryKind.Songs && _ui.value.collectionResults == null) {
+            loadLibrarySongs()
+        }
+    }
+
+    fun setLibrarySort(sort: LibrarySort) {
+        uiPrefs.librarySort = sort
+        _ui.value = _ui.value.copy(librarySort = sort)
+    }
+
+    fun toggleLibraryGrid() {
+        val next = !_ui.value.libraryGrid
+        uiPrefs.libraryGrid = next
+        _ui.value = _ui.value.copy(libraryGrid = next)
+    }
+
+    fun toggleLibraryFilterFavorites() {
+        val next = !_ui.value.libraryFilterFavorites
+        _ui.value = _ui.value.copy(libraryFilterFavorites = next)
+        if (next && _ui.value.collectionResults == null) loadLibrarySongs()
+    }
+
+    fun toggleLibraryFilterDownloaded() {
+        _ui.value = _ui.value.copy(libraryFilterDownloaded = !_ui.value.libraryFilterDownloaded)
+    }
+
+    fun loadLibrarySongs(query: String = "") {
+        val c = client ?: return
+        collectionJob?.cancel()
+        collectionJob =
+            requests.scope.launch {
+                _ui.value = _ui.value.copy(collectionBusy = true)
+                val result = requests.io { runCatching { c.search(query) } }
+                result
+                    .onSuccess { res ->
+                        res.tracks.forEach { trackCache[it.id] = it }
+                        _ui.value = _ui.value.copy(collectionResults = res, collectionBusy = false)
+                    }
+                    .onFailure {
+                        _ui.value = _ui.value.copy(collectionBusy = false)
+                    }
+            }
+    }
+
+    fun setSleepTimerMinutes(minutes: Int) {
+        if (minutes <= 0) {
+            cancelSleepTimer()
+            return
+        }
+        val endMs = System.currentTimeMillis() + minutes * 60_000L
+        sleepTimerTrackKey = null
+        _ui.value =
+            _ui.value.copy(
+                sleepTimerEndMs = endMs,
+                sleepTimerEndOfTrack = false,
+                sleepTimerLabel = "$minutes min",
+            )
+        toast("Sleep timer set for $minutes min", false)
+    }
+
+    fun setSleepTimerEndOfTrack() {
+        val currentId = _ui.value.currentTrack?.id
+        if (currentId == null) {
+            toast("Nothing is playing right now", true)
+            return
+        }
+        sleepTimerTrackKey = currentId
+        _ui.value =
+            _ui.value.copy(
+                sleepTimerEndMs = 0L,
+                sleepTimerEndOfTrack = true,
+                sleepTimerLabel = "End of track",
+            )
+        toast("Playback will pause after this track", false)
+    }
+
+    fun cancelSleepTimer() {
+        sleepTimerTrackKey = null
+        _ui.value =
+            _ui.value.copy(
+                sleepTimerEndMs = 0L,
+                sleepTimerEndOfTrack = false,
+                sleepTimerLabel = null,
+            )
+        toast("Sleep timer turned off", false)
     }
 
     fun loadMoreSearch(filter: SearchFilter) {
@@ -728,11 +861,14 @@ class MuscxViewModel(context: Context) : ViewModel() {
                     if (_ui.value.searchQuery.trim() != q) return@onSuccess
                     page.tracks.forEach { trackCache[it.id] = it }
                     val merged =
-                        FfiSearchResults(
-                            tracks = (current.tracks + page.tracks).distinctBy { it.id },
-                            albums = (current.albums + page.albums).distinctBy { it.id },
-                            artists = (current.artists + page.artists).distinctBy { it.id },
-                            playlists = current.playlists,
+                        SearchRanking.rankResults(
+                            FfiSearchResults(
+                                tracks = (current.tracks + page.tracks).distinctBy { it.id },
+                                albums = (current.albums + page.albums).distinctBy { it.id },
+                                artists = (current.artists + page.artists).distinctBy { it.id },
+                                playlists = current.playlists,
+                            ),
+                            q,
                         )
                     _ui.value =
                         _ui.value.copy(
@@ -1055,7 +1191,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
             }
             result
                 .onSuccess {
-                    toast(if (next) "Added artist to favourites" else "Removed from favourites", false)
+                    toast(if (next) "Added artist to favorites" else "Removed from favorites", false)
                 }
                 .onFailure { err ->
                     _ui.value =
@@ -1063,7 +1199,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
                             artistFavoriteOverrides =
                                 _ui.value.artistFavoriteOverrides + (artist.id to currentlyStarred)
                         )
-                    toast(err.message ?: "Could not update favourite", true)
+                    toast(err.message ?: "Could not update favorite", true)
                 }
         }
     }
@@ -1265,10 +1401,11 @@ class MuscxViewModel(context: Context) : ViewModel() {
 
     fun removeTrackFromPlaylist(playlistId: String, index: Int, title: String) {
         val c = client ?: return
-        val expected =
-            _ui.value.selectedPlaylist?.takeIf { it.id == playlistId }?.tracks?.map { it.id }
-                ?: return
+        val currentTracks =
+            _ui.value.selectedPlaylist?.takeIf { it.id == playlistId }?.tracks ?: return
+        val expected = currentTracks.map { it.id }
         if (index !in expected.indices) return
+        val removedTrack = currentTracks[index]
         requests.scope.launch {
             val result = requests.io {
                 runCatching {
@@ -1289,10 +1426,15 @@ class MuscxViewModel(context: Context) : ViewModel() {
             }
             result
                 .onSuccess { updated ->
+                    removedPlaylistTrackBackup = Triple(playlistId, index, removedTrack)
                     if (_ui.value.selectedPlaylist?.id == playlistId) {
                         _ui.value = _ui.value.copy(selectedPlaylist = updated)
                     }
-                    toast("Removed \"$title\" from playlist", false)
+                    toastWithAction(
+                        "Removed \"$title\" from playlist",
+                        "Undo",
+                        "undo_remove_playlist_track",
+                    )
                 }
                 .onFailure { err ->
                     toast(err.message ?: "Could not remove from playlist", true)
@@ -1874,6 +2016,8 @@ class MuscxViewModel(context: Context) : ViewModel() {
         val s = _ui.value
         if (index !in s.queue.indices) return
         cancelIncomingPlayback()
+        val removed = s.queue[index]
+        removedQueueTrackBackup = index to removed
         val updated = s.queue.toMutableList().also { it.removeAt(index) }
         controller?.removeMediaItem(index)
         _ui.value =
@@ -1882,6 +2026,24 @@ class MuscxViewModel(context: Context) : ViewModel() {
                 currentIndex = controller?.currentMediaItemIndex?.takeIf { it in updated.indices },
                 playing = controller?.isPlaying == true,
             )
+        toastWithAction("Removed \"${removed.title}\"", "Undo", "undo_remove_queue_track")
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        val s = _ui.value
+        if (fromIndex !in s.queue.indices || toIndex !in s.queue.indices || fromIndex == toIndex) {
+            return
+        }
+        val currentIdx = s.currentIndex ?: -1
+        if (fromIndex <= currentIdx || toIndex <= currentIdx) return
+        val updated = s.queue.toMutableList()
+        val item = updated.removeAt(fromIndex)
+        updated.add(toIndex, item)
+        controller?.let { c ->
+            c.removeMediaItem(fromIndex)
+            c.addMediaItem(toIndex, mediaItem(item))
+        }
+        _ui.value = s.copy(queue = updated)
     }
 
     fun clearQueue() {
@@ -1925,6 +2087,51 @@ class MuscxViewModel(context: Context) : ViewModel() {
                     autoplay = false,
                     claim = false,
                 )
+            }
+            "undo_remove_queue_track" -> {
+                val (idx, track) = removedQueueTrackBackup ?: return
+                removedQueueTrackBackup = null
+                val s = _ui.value
+                val target = idx.coerceIn(0, s.queue.size)
+                val updated = s.queue.toMutableList().also { it.add(target, track) }
+                controller?.addMediaItem(target, mediaItem(track))
+                _ui.value =
+                    s.copy(
+                        queue = updated,
+                        currentIndex =
+                            controller?.currentMediaItemIndex?.takeIf { it in updated.indices }
+                                ?: s.currentIndex,
+                    )
+            }
+            "undo_remove_playlist_track" -> {
+                val (playlistId, _, track) = removedPlaylistTrackBackup ?: return
+                removedPlaylistTrackBackup = null
+                val c = client ?: return
+                requests.scope.launch {
+                    val result = requests.io {
+                        runCatching {
+                            c.updatePlaylist(
+                                playlistId = playlistId,
+                                name = null,
+                                comment = null,
+                                public = null,
+                                songIdsToAdd = listOf(track.id),
+                                songIndicesToRemove = emptyList(),
+                            )
+                            c.playlist(playlistId)
+                        }
+                    }
+                    result
+                        .onSuccess { updated ->
+                            if (_ui.value.selectedPlaylist?.id == playlistId) {
+                                _ui.value = _ui.value.copy(selectedPlaylist = updated)
+                            }
+                            toast("Restored \"${track.title}\" to playlist", false)
+                        }
+                        .onFailure { err ->
+                            toast(err.message ?: "Could not undo removal", true)
+                        }
+                }
             }
             "retry_playback" -> {
                 val s = _ui.value
@@ -2166,17 +2373,39 @@ class MuscxViewModel(context: Context) : ViewModel() {
         val index = player.currentMediaItemIndex.takeIf { it in _ui.value.queue.indices }
         val posMs = player.currentPosition.coerceAtLeast(0)
         val isPlayingNow = player.isPlaying
+        val nowMs = System.currentTimeMillis()
+        var timerEnd = _ui.value.sleepTimerEndMs
+        var timerEot = _ui.value.sleepTimerEndOfTrack
+        var timerLabel = _ui.value.sleepTimerLabel
+        val currentTrack = index?.let { _ui.value.queue.getOrNull(it) }
+        if (timerEnd > 0L && nowMs >= timerEnd) {
+            player.pause()
+            timerEnd = 0L
+            timerLabel = null
+            toast("Sleep timer paused playback", false)
+        } else if (timerEnd > 0L) {
+            val minsLeft = ((timerEnd - nowMs + 59_999L) / 60_000L).coerceAtLeast(1L)
+            timerLabel = "$minsLeft min"
+        } else if (timerEot && sleepTimerTrackKey != null && currentTrack != null && currentTrack.id != sleepTimerTrackKey) {
+            player.pause()
+            timerEot = false
+            sleepTimerTrackKey = null
+            timerLabel = null
+            toast("Sleep timer paused at end of track", false)
+        }
         _ui.value =
             _ui.value.copy(
                 currentIndex = index,
                 positionMs = posMs,
                 playing = isPlayingNow,
+                sleepTimerEndMs = timerEnd,
+                sleepTimerEndOfTrack = timerEot,
+                sleepTimerLabel = timerLabel,
             )
         if (index != null) {
-            val track = _ui.value.queue.getOrNull(index)
-            if (track != null) {
-                maybeUpdateNotificationArtwork(index, track)
-                maybeScrobble(index, track, isPlayingNow, posMs)
+            if (currentTrack != null) {
+                maybeUpdateNotificationArtwork(index, currentTrack)
+                maybeScrobble(index, currentTrack, isPlayingNow, posMs)
             }
         }
     }

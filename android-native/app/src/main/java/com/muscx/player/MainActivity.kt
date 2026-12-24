@@ -155,26 +155,6 @@ private fun MuscxApp(vm: MuscxViewModel) {
     val homeScrollState = rememberScrollState()
     val searchListState = rememberLazyListState()
     val libraryGridState = rememberLazyGridState()
-
-    // Hide the floating navigation pill only while scrolling down long content, and always
-    // bring it back when changing tabs, clearing search/filters, or reaching empty screens.
-    var navVisible by remember { mutableStateOf(true) }
-    val searchEmpty = ui.tab == AppTab.Search && ui.searchQuery.isBlank()
-    LaunchedEffect(ui.tab, ui.searchQuery, ui.searchFilter, ui.collectionQuery, ui.collectionKind) {
-        navVisible = true
-    }
-    val scrollObserver = remember(searchEmpty) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (!searchEmpty && available.y < -12f) {
-                    navVisible = false
-                } else if (available.y > 8f) {
-                    navVisible = true
-                }
-                return Offset.Zero
-            }
-        }
-    }
     val originTab =
         if (ui.tab in listOf(AppTab.Home, AppTab.Search, AppTab.Library)) ui.tab
         else ui.previousTab
@@ -183,7 +163,7 @@ private fun MuscxApp(vm: MuscxViewModel) {
         modifier = Modifier.fillMaxSize().background(MuscxColors.Background),
         color = MuscxColors.Background,
     ) {
-        Box(modifier = Modifier.fillMaxSize().nestedScroll(scrollObserver)) {
+        Box(modifier = Modifier.fillMaxSize()) {
             // Full-screen content flows underneath the floating mini-player and pill nav
             Column(
                 modifier =
@@ -228,17 +208,11 @@ private fun MuscxApp(vm: MuscxViewModel) {
                             onTogglePlay = { vm.togglePlay() },
                         )
                     }
-                    AnimatedVisibility(
-                        visible = navVisible || searchEmpty,
-                        enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { it },
-                        exit = fadeOut(tween(150)) + slideOutVertically(tween(180)) { it },
-                    ) {
-                        FloatingPillNav(
-                            activeTab = ui.tab,
-                            originTab = originTab,
-                            onSelect = { vm.setTab(it) },
-                        )
-                    }
+                    FloatingPillNav(
+                        activeTab = ui.tab,
+                        originTab = originTab,
+                        onSelect = { vm.setTab(it) },
+                    )
                 }
             }
 
@@ -253,8 +227,7 @@ private fun MuscxApp(vm: MuscxViewModel) {
                             end = 16.dp,
                             bottom =
                                 if (!showChrome) 24.dp
-                                else if (ui.currentTrack != null && (navVisible || searchEmpty)) 164.dp
-                                else if (ui.currentTrack != null) 88.dp
+                                else if (ui.currentTrack != null) 168.dp
                                 else 92.dp,
                         ),
             ) { data ->
