@@ -144,6 +144,8 @@ data class PlayerUiState(
     val collectionQuery: String = "",
     val collectionResults: FfiSearchResults? = null,
     val collectionBusy: Boolean = false,
+    val collectionLoadingMore: Boolean = false,
+    val collectionHasMoreSongs: Boolean = false,
     val searchBusy: Boolean = false,
     val currentLyrics: List<FfiLyrics> = emptyList(),
     val lyricsTrackId: String? = null,
@@ -191,8 +193,11 @@ class MuscxViewModel(context: Context) : ViewModel() {
             )
             .buildAsync()
     private val queueSaveLock = Mutex()
+    private val localQueueSaveLock = Mutex()
+    private var localSaveVersion = 0L
     private var saveVersion = 0L
     private var playbackVersion = 0L
+    private var searchGeneration = 0L
     private var sessionExpiresAt = 0L
     private var pendingClaim = false
     private var pendingAutoplay = false
@@ -373,44 +378,65 @@ class MuscxViewModel(context: Context) : ViewModel() {
         requests.scope.launch {
             _ui.value =
                 _ui.value.copy(busy = true, status = "Restoring saved sign-in…", error = false)
-            val restored = requests.io {
+            val localClient = requests.io {
                 runCatching {
                     val savedAddress = org.json.JSONObject(savedJson).optString("address")
                     TransportPolicy.validateServerUrl(savedAddress)
                     val nowSecs = (System.currentTimeMillis() / 1000L).toULong()
-                    val c = MuscxClient.fromSessionJson(savedJson, nowSecs)
-                    c.ping()
-                    c to c.library()
+                    MuscxClient.fromSessionJson(savedJson, nowSecs)
                 }
             }
-            restored
-                .onSuccess { (c, lib) ->
-                    client = c
-                    sessionExpiresAt = org.json.JSONObject(savedJson).optLong("expires_at", 0L)
-                    indexBasedQueue = null
+            val c = localClient.getOrElse { err ->
+                _ui.value =
+                    _ui.value.copy(
+                        busy = false,
+                        status = "Could not restore session: ${err.message}",
+                        error = true,
+                    )
+                return@launch
+            }
+            client = c
+            sessionExpiresAt = org.json.JSONObject(savedJson).optLong("expires_at", 0L)
+            indexBasedQueue = null
+            _ui.value =
+                _ui.value.copy(
+                    serverName = c.name(),
+                    serverAddress = c.address(),
+                    serverUsername = c.username(),
+                    busy = true,
+                    status = "Connecting…",
+                    error = false,
+                    tab = AppTab.Home,
+                )
+            refreshDownloadsState()
+            restoreLocalQueueIfEmpty()
+
+            val remote = requests.io {
+                runCatching {
+                    c.ping()
+                    c.library()
+                }
+            }
+            remote
+                .onSuccess { lib ->
                     _ui.value =
                         _ui.value.copy(
-                            serverName = c.name(),
-                            serverAddress = c.address(),
-                            serverUsername = c.username(),
                             albums = lib.albums,
                             artists = lib.artists,
                             playlists = lib.playlists,
                             busy = false,
                             status = "",
                             error = false,
-                            tab = AppTab.Home,
                         )
                     refreshDownloadsState()
                     refreshHome()
-                    restoreLocalQueueIfEmpty()
                 }
                 .onFailure { err ->
                     _ui.value =
                         _ui.value.copy(
                             busy = false,
-                            status = "Could not restore session: ${err.message}",
-                            error = true,
+                            status = "Offline — showing downloaded library",
+                            error = false,
                         )
                 }
         }
@@ -568,6 +594,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
         val tracks = s.queue
         val idx = s.currentIndex ?: 0
         if (tracks.isEmpty()) return
+        val version = ++localSaveVersion
         val snap =
             QueueStore.Snapshot(
                 tracks = tracks,
@@ -576,20 +603,25 @@ class MuscxViewModel(context: Context) : ViewModel() {
                 shuffle = s.shuffle,
                 repeat = s.repeat,
             )
-        scope.launch(Dispatchers.IO) { queueStore.save(snap) }
+        scope.launch(Dispatchers.IO) {
+            localQueueSaveLock.withLock {
+                if (version != localSaveVersion) return@withLock
+                queueStore.save(snap)
+            }
+        }
     }
 
     private fun restoreLocalQueueIfEmpty() {
         if (localQueueRestored) return
         if (client == null || controller == null) return
-        if (_ui.value.queue.isNotEmpty()) {
+        if (_ui.value.queue.isNotEmpty() || (controller?.mediaItemCount ?: 0) > 0) {
             localQueueRestored = true
             return
         }
         localQueueRestored = true
         requests.scope.launch {
             val snap = requests.io { queueStore.load() } ?: return@launch
-            if (_ui.value.queue.isNotEmpty() || incoming != null) return@launch
+            if (_ui.value.queue.isNotEmpty() || incoming != null || (controller?.mediaItemCount ?: 0) > 0) return@launch
             _ui.value = _ui.value.copy(shuffle = snap.shuffle, repeat = snap.repeat)
             loadPlayback(
                 tracks = snap.tracks,
@@ -670,10 +702,12 @@ class MuscxViewModel(context: Context) : ViewModel() {
     }
 
     fun updateSearch(query: String) {
+        searchGeneration++
         _ui.value =
             _ui.value.copy(
                 searchQuery = query,
                 searchError = null,
+                searchLoadingMore = false,
                 searchHasMoreSongs = false,
                 searchHasMoreAlbums = false,
                 searchHasMoreArtists = false,
@@ -695,14 +729,17 @@ class MuscxViewModel(context: Context) : ViewModel() {
         val c = client ?: return
         val q = _ui.value.searchQuery.trim()
         if (q.isEmpty()) return
+        searchGeneration++
+        _ui.value = _ui.value.copy(searchLoadingMore = false)
         searchJob?.cancel()
         searchJob = requests.scope.launch { runSearch(c, q) }
     }
 
     private suspend fun runSearch(c: MuscxClient, query: String) {
+        val gen = searchGeneration
         _ui.value = _ui.value.copy(searchBusy = true, searchError = null)
         val result = requests.io { runCatching { c.searchPaged(query, 100u, 0u, 100u, 0u, 100u, 0u) } }
-        if (_ui.value.searchQuery.trim() != query) return
+        if (gen != searchGeneration || _ui.value.searchQuery.trim() != query) return
         result
             .onSuccess { raw ->
                 val res = SearchRanking.rankResults(raw, query)
@@ -735,11 +772,13 @@ class MuscxViewModel(context: Context) : ViewModel() {
 
     fun applyRecentSearch(query: String) {
         val c = client
+        searchGeneration++
         _ui.value =
             _ui.value.copy(
                 searchQuery = query,
                 searchFilter = SearchFilter.All,
                 searchError = null,
+                searchLoadingMore = false,
             )
         searchJob?.cancel()
         if (c == null || query.isBlank()) return
@@ -785,17 +824,60 @@ class MuscxViewModel(context: Context) : ViewModel() {
         collectionJob?.cancel()
         collectionJob =
             requests.scope.launch {
-                _ui.value = _ui.value.copy(collectionBusy = true)
-                val result = requests.io { runCatching { c.search(query) } }
+                _ui.value = _ui.value.copy(collectionBusy = true, collectionLoadingMore = false)
+                val result = requests.io {
+                    runCatching { c.searchPaged(query, 100u, 0u, 0u, 0u, 0u, 0u) }
+                }
                 result
                     .onSuccess { res ->
                         res.tracks.forEach { trackCache[it.id] = it }
-                        _ui.value = _ui.value.copy(collectionResults = res, collectionBusy = false)
+                        _ui.value =
+                            _ui.value.copy(
+                                collectionResults = res,
+                                collectionBusy = false,
+                                collectionHasMoreSongs = res.tracks.size >= 100,
+                            )
                     }
                     .onFailure {
                         _ui.value = _ui.value.copy(collectionBusy = false)
                     }
             }
+    }
+
+    fun loadMoreCollectionSongs() {
+        val c = client ?: return
+        val current = _ui.value.collectionResults ?: return
+        if (_ui.value.collectionLoadingMore || !_ui.value.collectionHasMoreSongs) return
+        val query = _ui.value.collectionQuery
+        val offset = current.tracks.size.toUInt()
+        _ui.value = _ui.value.copy(collectionLoadingMore = true)
+        requests.scope.launch {
+            val result = requests.io {
+                runCatching { c.searchPaged(query, 100u, offset, 0u, 0u, 0u, 0u) }
+            }
+            result
+                .onSuccess { page ->
+                    if (_ui.value.collectionQuery != query) return@onSuccess
+                    page.tracks.forEach { trackCache[it.id] = it }
+                    val merged =
+                        FfiSearchResults(
+                            tracks = (current.tracks + page.tracks).distinctBy { it.id },
+                            albums = current.albums,
+                            artists = current.artists,
+                            playlists = current.playlists,
+                        )
+                    _ui.value =
+                        _ui.value.copy(
+                            collectionResults = merged,
+                            collectionLoadingMore = false,
+                            collectionHasMoreSongs = page.tracks.size >= 100,
+                        )
+                }
+                .onFailure { err ->
+                    _ui.value = _ui.value.copy(collectionLoadingMore = false)
+                    toast(err.message ?: "Could not load more songs", true)
+                }
+        }
     }
 
     fun setSleepTimerMinutes(minutes: Int) {
@@ -815,12 +897,13 @@ class MuscxViewModel(context: Context) : ViewModel() {
     }
 
     fun setSleepTimerEndOfTrack() {
+        val idx = _ui.value.currentIndex
         val currentId = _ui.value.currentTrack?.id
-        if (currentId == null) {
+        if (idx == null || currentId == null) {
             toast("Nothing is playing right now", true)
             return
         }
-        sleepTimerTrackKey = currentId
+        sleepTimerTrackKey = "$idx:$currentId"
         _ui.value =
             _ui.value.copy(
                 sleepTimerEndMs = 0L,
@@ -853,12 +936,13 @@ class MuscxViewModel(context: Context) : ViewModel() {
         val rc = if (filter == SearchFilter.Artists) 100u else 0u
         val ro = if (filter == SearchFilter.Artists) current.artists.size.toUInt() else 0u
         if (sc == 0u && ac == 0u && rc == 0u) return
+        val gen = searchGeneration
         _ui.value = _ui.value.copy(searchLoadingMore = true)
         requests.scope.launch {
             val result = requests.io { runCatching { c.searchPaged(q, sc, so, ac, ao, rc, ro) } }
+            if (gen != searchGeneration || _ui.value.searchQuery.trim() != q) return@launch
             result
                 .onSuccess { page ->
-                    if (_ui.value.searchQuery.trim() != q) return@onSuccess
                     page.tracks.forEach { trackCache[it.id] = it }
                     val merged =
                         SearchRanking.rankResults(
@@ -1221,11 +1305,13 @@ class MuscxViewModel(context: Context) : ViewModel() {
 
     fun playAlbumNow(album: FfiAlbum, shuffle: Boolean = false) {
         val c = client ?: return
+        val version = playbackVersion
         requests.scope.launch {
             val loaded = requests.io {
                 if (album.tracks.isNotEmpty()) Result.success(album.tracks)
                 else runCatching { c.album(album.id).tracks }
             }
+            if (version != playbackVersion) return@launch
             loaded
                 .onSuccess { tracks ->
                     if (tracks.isEmpty()) {
@@ -1260,6 +1346,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
                             controller?.addMediaItem(mediaItem(tr))
                         }
                         _ui.value = _ui.value.copy(queue = _ui.value.queue + tracks)
+                        saveLocalQueue()
                         toast("Added \"${album.name}\" to queue", false)
                     }
                 }
@@ -1559,16 +1646,23 @@ class MuscxViewModel(context: Context) : ViewModel() {
         collectionJob =
             requests.scope.launch {
                 if (query.isNotBlank()) delay(300)
-                _ui.value = _ui.value.copy(collectionBusy = true)
+                _ui.value = _ui.value.copy(collectionBusy = true, collectionLoadingMore = false)
                 val result = requests.io {
                     runCatching {
-                        if (kind == LibraryKind.Favorites) c.starred() else c.search(query)
+                        if (kind == LibraryKind.Favorites) c.starred()
+                        else c.searchPaged(query, 100u, 0u, 0u, 0u, 0u, 0u)
                     }
                 }
                 result
                     .onSuccess { res ->
                         res.tracks.forEach { trackCache[it.id] = it }
-                        _ui.value = _ui.value.copy(collectionResults = res, collectionBusy = false)
+                        _ui.value =
+                            _ui.value.copy(
+                                collectionResults = res,
+                                collectionBusy = false,
+                                collectionHasMoreSongs =
+                                    kind == LibraryKind.Songs && res.tracks.size >= 100,
+                            )
                     }
                     .onFailure {
                         _ui.value = _ui.value.copy(collectionBusy = false)
@@ -1651,6 +1745,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
             toast("$label is already downloaded", false)
             return
         }
+        pending.forEach { cancelledDownloads.remove(it.id) }
         val queuedMap = pending.associate { it.id to DownloadTask(it, DownloadStatus.Queued) }
         _ui.value =
             _ui.value.copy(
@@ -1781,7 +1876,14 @@ class MuscxViewModel(context: Context) : ViewModel() {
     }
 
     fun cancelDownload(trackId: String) {
-        cancelledDownloads.add(trackId)
+        val status = _ui.value.downloadTasks[trackId]?.status
+        val hasActive =
+            activeDownloadCalls.containsKey(trackId) ||
+                status == DownloadStatus.Queued ||
+                status == DownloadStatus.Downloading
+        if (hasActive) {
+            cancelledDownloads.add(trackId)
+        }
         activeDownloadCalls.remove(trackId)?.cancel()
         removeTaskState(trackId)
     }
@@ -1998,6 +2100,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
         trackCache[track.id] = track
         controller?.addMediaItem(index, mediaItem(track))
         _ui.value = s.copy(queue = items)
+        saveLocalQueue()
         toast("Added to play next", false)
     }
 
@@ -2009,6 +2112,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
         trackCache[track.id] = track
         controller?.addMediaItem(mediaItem(track))
         _ui.value = _ui.value.copy(queue = _ui.value.queue + track)
+        saveLocalQueue()
         toast("Added to queue", false)
     }
 
@@ -2026,6 +2130,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
                 currentIndex = controller?.currentMediaItemIndex?.takeIf { it in updated.indices },
                 playing = controller?.isPlaying == true,
             )
+        saveLocalQueue()
         toastWithAction("Removed \"${removed.title}\"", "Undo", "undo_remove_queue_track")
     }
 
@@ -2044,6 +2149,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
             c.addMediaItem(toIndex, mediaItem(item))
         }
         _ui.value = s.copy(queue = updated)
+        saveLocalQueue()
     }
 
     fun clearQueue() {
@@ -2068,7 +2174,13 @@ class MuscxViewModel(context: Context) : ViewModel() {
                 playing = false,
                 positionMs = 0L,
             )
-        scope.launch(Dispatchers.IO) { queueStore.clear() }
+        val version = ++localSaveVersion
+        scope.launch(Dispatchers.IO) {
+            localQueueSaveLock.withLock {
+                if (version != localSaveVersion) return@withLock
+                queueStore.clear()
+            }
+        }
         if (clearedQueueBackup != null) {
             toastWithAction("Queue cleared", "Undo", "undo_clear_queue")
         }
@@ -2351,7 +2463,58 @@ class MuscxViewModel(context: Context) : ViewModel() {
 
     private fun syncPlayer() {
         val player = controller ?: return
-        if (_ui.value.queue.isEmpty()) return
+        if (_ui.value.queue.isEmpty()) {
+            if (player.mediaItemCount > 0) {
+                val adopted =
+                    (0 until player.mediaItemCount).map { idx ->
+                        val item = player.getMediaItemAt(idx)
+                        trackCache[item.mediaId]
+                            ?: FfiTrack(
+                                id = item.mediaId,
+                                title = item.mediaMetadata.title?.toString().orEmpty(),
+                                artist = item.mediaMetadata.artist?.toString().orEmpty(),
+                                album = item.mediaMetadata.albumTitle?.toString().orEmpty(),
+                                albumId = "",
+                                artistId = "",
+                                duration = 0u,
+                                size = 0u,
+                                suffix = "",
+                                contentType = "",
+                                coverArt = "",
+                                bitRate = 0u,
+                                bitDepth = 0u,
+                                samplingRate = 0u,
+                                channelCount = 0u,
+                                track = 0u,
+                                discNumber = 0u,
+                                year = 0u,
+                                genre = "",
+                                starred = "",
+                            )
+                    }
+                val adoptedIndex =
+                    player.currentMediaItemIndex.takeIf { it in adopted.indices } ?: 0
+                val adoptedRepeat =
+                    when (player.repeatMode) {
+                        Player.REPEAT_MODE_ALL -> "all"
+                        Player.REPEAT_MODE_ONE -> "one"
+                        else -> "off"
+                    }
+                localQueueRestored = true
+                _ui.value =
+                    _ui.value.copy(
+                        queue = adopted,
+                        currentIndex = adoptedIndex,
+                        positionMs = player.currentPosition.coerceAtLeast(0L),
+                        playing = player.isPlaying,
+                        shuffle = player.shuffleModeEnabled,
+                        repeat = adoptedRepeat,
+                        volume = (player.volume * 100f).toInt().coerceIn(0, 100),
+                    )
+            } else {
+                return
+            }
+        }
         if (incoming != null && player.playWhenReady) player.pause()
         if (
             connectBridge.state.value.connected &&
@@ -2386,7 +2549,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
         } else if (timerEnd > 0L) {
             val minsLeft = ((timerEnd - nowMs + 59_999L) / 60_000L).coerceAtLeast(1L)
             timerLabel = "$minsLeft min"
-        } else if (timerEot && sleepTimerTrackKey != null && currentTrack != null && currentTrack.id != sleepTimerTrackKey) {
+        } else if (timerEot && sleepTimerTrackKey != null && currentTrack != null && index != null && "$index:${currentTrack.id}" != sleepTimerTrackKey) {
             player.pause()
             timerEot = false
             sleepTimerTrackKey = null
@@ -2538,6 +2701,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
                     return
                 }
         val cached = indexBasedQueue
+        val version = playbackVersion
         requests.scope.launch {
             toast("Loading queue from server…", false)
             val result = requests.io {
@@ -2546,6 +2710,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
                     useIndex to c.playQueue(useIndex)
                 }
             }
+            if (version != playbackVersion) return@launch
             result
                 .onSuccess { (useIndex, remote) ->
                     indexBasedQueue = useIndex
