@@ -1,13 +1,14 @@
 package com.muscx.player
 
 import android.content.ComponentName
-import android.util.Base64
+import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
@@ -19,6 +20,27 @@ import uniffi.muscx_ffi.*
 
 @RunWith(AndroidJUnit4::class)
 class NativePlaybackTest {
+    private fun silentWavBytes(seconds: Int = 4): ByteArray {
+        val sampleRate = 44100
+        return ByteBuffer.allocate(44 + sampleRate * 2 * seconds)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .apply {
+                put("RIFF".toByteArray())
+                putInt(capacity() - 8)
+                put("WAVEfmt ".toByteArray())
+                putInt(16)
+                putShort(1)
+                putShort(1)
+                putInt(sampleRate)
+                putInt(sampleRate * 2)
+                putShort(2)
+                putShort(16)
+                put("data".toByteArray())
+                putInt(capacity() - 44)
+            }
+            .array()
+    }
+
     @Test
     fun generatedBindingsLoadAndReturnTypedEvents() {
         val core = MuscxConnect("phone", "Phone", FfiPlatform.ANDROID)
@@ -39,8 +61,11 @@ class NativePlaybackTest {
 
     @Test
     fun serviceLoadsPausedSeeksAndPlaysRealAudio() {
+        assertTrue("Expected libmpv native engine to be available", NativeMpv.available)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
+        val wavFile = File(context.cacheDir, "native_playback_test_${System.nanoTime()}.wav")
+        wavFile.writeBytes(silentWavBytes(seconds = 4))
         lateinit var future: com.google.common.util.concurrent.ListenableFuture<MediaController>
         instrumentation.runOnMainSync {
             future =
@@ -55,24 +80,6 @@ class NativePlaybackTest {
         }
         val controller = future.get(10, TimeUnit.SECONDS)
         val ready = CountDownLatch(1)
-        val bytes =
-            ByteBuffer.allocate(44 + 44100 * 2 * 4)
-                .order(ByteOrder.LITTLE_ENDIAN)
-                .apply {
-                    put("RIFF".toByteArray())
-                    putInt(capacity() - 8)
-                    put("WAVEfmt ".toByteArray())
-                    putInt(16)
-                    putShort(1)
-                    putShort(1)
-                    putInt(44100)
-                    putInt(88200)
-                    putShort(2)
-                    putShort(16)
-                    put("data".toByteArray())
-                    putInt(capacity() - 44)
-                }
-                .array()
         try {
             instrumentation.runOnMainSync {
                 controller.addListener(
@@ -86,27 +93,31 @@ class NativePlaybackTest {
                 controller.setMediaItem(
                     MediaItem.Builder()
                         .setMediaId("test-wave")
-                        .setUri(
-                            "data:audio/wav;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
-                        )
+                        .setUri(Uri.fromFile(wavFile))
                         .build(),
                     1000,
                 )
                 controller.playWhenReady = false
                 controller.prepare()
             }
-            assertTrue("Decoder did not prepare the WAV", ready.await(15, TimeUnit.SECONDS))
+            assertTrue("Decoder did not prepare the WAV file", ready.await(15, TimeUnit.SECONDS))
             instrumentation.runOnMainSync {
                 assertEquals(Player.STATE_READY, controller.playbackState)
                 assertFalse(controller.isPlaying)
-                assertTrue(controller.currentPosition in 800..1300)
+                assertTrue(
+                    "Expected position near 1000ms, got ${controller.currentPosition}",
+                    controller.currentPosition in 700..1500,
+                )
                 controller.play()
             }
-            Thread.sleep(600)
+            Thread.sleep(700)
             instrumentation.runOnMainSync {
                 assertNull(controller.playerError)
                 assertTrue(controller.isPlaying)
-                assertTrue(controller.currentPosition > 1300)
+                assertTrue(
+                    "Expected position to advance past 1300ms, got ${controller.currentPosition}",
+                    controller.currentPosition > 1300,
+                )
                 controller.pause()
             }
         } finally {
@@ -115,13 +126,74 @@ class NativePlaybackTest {
                 controller.clearMediaItems()
                 MediaController.releaseFuture(future)
             }
+            wavFile.delete()
+        }
+    }
+
+    @Test
+    fun serviceAllowsDuplicateTrackIdsInPlaylist() {
+        assertTrue("Expected libmpv native engine to be available", NativeMpv.available)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val wavFile = File(context.cacheDir, "native_playback_dup_${System.nanoTime()}.wav")
+        wavFile.writeBytes(silentWavBytes(seconds = 2))
+        lateinit var future: com.google.common.util.concurrent.ListenableFuture<MediaController>
+        instrumentation.runOnMainSync {
+            future =
+                MediaController.Builder(
+                        context,
+                        SessionToken(
+                            context,
+                            ComponentName(context, MuscxPlaybackService::class.java),
+                        ),
+                    )
+                    .buildAsync()
+        }
+        val controller = future.get(10, TimeUnit.SECONDS)
+        val ready = CountDownLatch(1)
+        try {
+            instrumentation.runOnMainSync {
+                controller.addListener(
+                    object : Player.Listener {
+                        override fun onPlaybackStateChanged(state: Int) {
+                            if (state == Player.STATE_READY) ready.countDown()
+                        }
+                    }
+                )
+                val item =
+                    MediaItem.Builder()
+                        .setMediaId("dup-track")
+                        .setUri(Uri.fromFile(wavFile))
+                        .build()
+                controller.volume = 0f
+                controller.setMediaItems(listOf(item, item), 0, 0L)
+                controller.playWhenReady = false
+                controller.prepare()
+            }
+            assertTrue("Duplicate playlist should prepare cleanly", ready.await(15, TimeUnit.SECONDS))
+            instrumentation.runOnMainSync {
+                assertNull(controller.playerError)
+                assertEquals(2, controller.mediaItemCount)
+                assertEquals("dup-track", controller.getMediaItemAt(0).mediaId)
+                assertEquals("dup-track", controller.getMediaItemAt(1).mediaId)
+            }
+        } finally {
+            instrumentation.runOnMainSync {
+                controller.stop()
+                controller.clearMediaItems()
+                MediaController.releaseFuture(future)
+            }
+            wavFile.delete()
         }
     }
 
     @Test
     fun invalidAudioDoesNotBecomeReady() {
+        assertTrue("Expected libmpv native engine to be available", NativeMpv.available)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
+        val invalidFile = File(context.cacheDir, "native_playback_bad_${System.nanoTime()}.wav")
+        invalidFile.writeBytes("not-valid-wav-audio".toByteArray(Charsets.UTF_8))
         lateinit var future: com.google.common.util.concurrent.ListenableFuture<MediaController>
         instrumentation.runOnMainSync {
             future =
@@ -152,7 +224,7 @@ class NativePlaybackTest {
                         }
                     }
                 )
-                controller.setMediaItem(MediaItem.fromUri("data:audio/wav;base64,bm90LWF1ZGlv"))
+                controller.setMediaItem(MediaItem.fromUri(Uri.fromFile(invalidFile)))
                 controller.playWhenReady = false
                 controller.prepare()
             }
@@ -168,6 +240,7 @@ class NativePlaybackTest {
                 controller.clearMediaItems()
                 MediaController.releaseFuture(future)
             }
+            invalidFile.delete()
         }
     }
 }

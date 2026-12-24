@@ -20,11 +20,11 @@ import com.google.common.util.concurrent.ListenableFuture
  * Opus, AAC, and HLS streams use the exact same decoder family as desktop `muscx_app`. Falls back
  * to ExoPlayer only if `libmpv` cannot initialize on the current ABI/device.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class MuscxPlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private var mpvPlayerRef: MpvPlayer? = null
 
-    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
         val player: Player = createPlayer()
@@ -62,7 +62,6 @@ class MuscxPlaybackService : MediaSessionService() {
         mediaSession = MediaSession.Builder(this, player).setCallback(callback).build()
     }
 
-    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun createPlayer(): Player {
         if (NativeMpv.available) {
             val mpvPlayer = MpvPlayer(this)
@@ -88,7 +87,6 @@ class MuscxPlaybackService : MediaSessionService() {
             .build()
     }
 
-    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
         return if (controllerInfo.packageName == packageName || controllerInfo.isTrusted)
             mediaSession

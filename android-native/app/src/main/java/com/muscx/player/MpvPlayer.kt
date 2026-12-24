@@ -33,6 +33,8 @@ class MpvPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
     private val playlist = mutableListOf<MediaItem>()
+    private val itemUids = mutableListOf<String>()
+    private var nextUid: Long = 0L
     private var currentIndex: Int = 0
     private var playWhenReadyState: Boolean = false
     private var playbackState: Int = STATE_IDLE
@@ -223,8 +225,12 @@ class MpvPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
                     if (released) return@post
                     // Keep Media3 playWhenReady aligned with libmpv when not buffering/replacing
                     if (playbackState == STATE_READY && !paused && !playWhenReadyState) {
-                        playWhenReadyState = true
-                        invalidateState()
+                        if (audioFocusGranted) {
+                            playWhenReadyState = true
+                            invalidateState()
+                        } else {
+                            mpv.setPaused(true)
+                        }
                     }
                 }
             }
@@ -315,7 +321,7 @@ class MpvPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
                     if (idx == currentIndex && durationMs != C.TIME_UNSET && durationMs > 0L)
                         durationMs * 1000L
                     else C.TIME_UNSET
-                MediaItemData.Builder(item.mediaId.ifBlank { "idx-$idx" })
+                MediaItemData.Builder(itemUids.getOrNull(idx) ?: "q-fallback-$idx")
                     .setMediaItem(item)
                     .setDurationUs(durUs)
                     .setIsSeekable(true)
@@ -349,13 +355,17 @@ class MpvPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
         return builder.build()
     }
 
+    private fun allocateUid(): String = "q-${++nextUid}"
+
     override fun handleSetMediaItems(
         mediaItems: MutableList<MediaItem>,
         startIndex: Int,
         startPositionMs: Long,
     ): ListenableFuture<*> {
         playlist.clear()
+        itemUids.clear()
         playlist.addAll(mediaItems)
+        repeat(mediaItems.size) { itemUids.add(allocateUid()) }
         currentIndex =
             if (mediaItems.isEmpty()) 0
             else if (startIndex == C.INDEX_UNSET) 0
@@ -393,6 +403,8 @@ class MpvPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
         playlist.subList(from, to).clear()
         playlist.addAll(from, mediaItems)
         if (!sameSingleUri) {
+            itemUids.subList(from, to).clear()
+            itemUids.addAll(from, List(mediaItems.size) { allocateUid() })
             clearPrefetch()
             if (currentIndex in from until to) {
                 loadCurrent(startPosMs = 0L, autoplay = playWhenReadyState)
@@ -410,6 +422,7 @@ class MpvPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
         val safeIdx = index.coerceIn(0, playlist.size)
         val wasEmpty = playlist.isEmpty()
         playlist.addAll(safeIdx, mediaItems)
+        itemUids.addAll(safeIdx, List(mediaItems.size) { allocateUid() })
         if (!wasEmpty && safeIdx <= currentIndex) {
             currentIndex += mediaItems.size
         }
@@ -426,6 +439,7 @@ class MpvPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
         val removedCurrent = currentIndex in from until to
         val removedPrefetched = prefetchedNextIndex != null && prefetchedNextIndex!! in from until to
         playlist.subList(from, to).clear()
+        itemUids.subList(from, to).clear()
         when {
             playlist.isEmpty() -> {
                 currentIndex = 0
@@ -470,9 +484,14 @@ class MpvPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
-        playWhenReadyState = playWhenReady
         if (playWhenReady) {
-            requestAudioFocus()
+            if (!requestAudioFocus()) {
+                playWhenReadyState = false
+                mpv.setPaused(true)
+                invalidateState()
+                return Futures.immediateVoidFuture()
+            }
+            playWhenReadyState = true
             if (playbackState == STATE_IDLE && playlist.isNotEmpty()) {
                 loadCurrent(startPosMs = positionMs, autoplay = true)
             } else if (playbackState == STATE_ENDED && playlist.isNotEmpty()) {
@@ -482,6 +501,7 @@ class MpvPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
                 mpv.setPaused(false)
             }
         } else {
+            playWhenReadyState = false
             mpv.setPaused(true)
         }
         return Futures.immediateVoidFuture()
@@ -565,9 +585,16 @@ class MpvPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
             Log.w(TAG, "Track index=$currentIndex has no stream URI")
             return
         }
-        if (autoplay) {
-            requestAudioFocus()
-        }
+        val effectiveAutoplay =
+            if (autoplay) {
+                val granted = requestAudioFocus()
+                if (!granted) {
+                    playWhenReadyState = false
+                }
+                granted
+            } else {
+                false
+            }
         loadGeneration++
         isLoadingState = true
         bufferingState = true
@@ -580,7 +607,7 @@ class MpvPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
         loadedUrl = url
         lastError = null
         mpv.setVolume((volumeState * 100.0).coerceIn(0.0, 100.0))
-        val rc = mpv.loadFile(url, startSecs = positionMs / 1000.0, paused = !autoplay)
+        val rc = mpv.loadFile(url, startSecs = positionMs / 1000.0, paused = !effectiveAutoplay)
         if (rc < 0) {
             Log.e(TAG, "mpv loadfile failed ($rc): ${mpv.errorString(rc)}")
             isLoadingState = false
@@ -665,10 +692,14 @@ class MpvPlayer(private val context: Context) : SimpleBasePlayer(Looper.getMainL
         invalidateState()
     }
 
-    private fun requestAudioFocus() {
-        if (audioFocusGranted) return
+    private fun requestAudioFocus(): Boolean {
+        if (audioFocusGranted) return true
         val res = audioManager.requestAudioFocus(focusRequest)
         audioFocusGranted = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+        if (!audioFocusGranted) {
+            Log.w(TAG, "Audio focus denied (result=$res); keeping playback paused")
+        }
+        return audioFocusGranted
     }
 
     private fun abandonAudioFocus() {

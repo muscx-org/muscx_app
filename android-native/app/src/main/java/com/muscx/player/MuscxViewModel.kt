@@ -205,7 +205,9 @@ class MuscxViewModel(context: Context) : ViewModel() {
     private val audioPrefs = AudioPrefs(context.applicationContext)
     private val downloadStore = DownloadStore(context.applicationContext)
     private val activeDownloadCalls = ConcurrentHashMap<String, okhttp3.Call>()
+    private val activeDownloadJobs = ConcurrentHashMap.newKeySet<Job>()
     private val cancelledDownloads = ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var downloadBatchGeneration = 0L
     private var clearedQueueBackup: QueueStore.Snapshot? = null
     private val coverDiskCache = CoverDiskCache(context.applicationContext)
     private val queueStore = QueueStore(context.applicationContext)
@@ -347,6 +349,8 @@ class MuscxViewModel(context: Context) : ViewModel() {
         return img
     }
 
+    private fun accountKeyFor(c: MuscxClient): String = "${c.address()}\u0000${c.username()}"
+
     private fun restoreSavedSession() {
         val savedJson = sessionStore.load() ?: return
         requests.scope.launch {
@@ -354,6 +358,8 @@ class MuscxViewModel(context: Context) : ViewModel() {
                 _ui.value.copy(busy = true, status = "Restoring saved sign-in…", error = false)
             val restored = requests.io {
                 runCatching {
+                    val savedAddress = org.json.JSONObject(savedJson).optString("address")
+                    TransportPolicy.validateServerUrl(savedAddress)
                     val nowSecs = (System.currentTimeMillis() / 1000L).toULong()
                     val c = MuscxClient.fromSessionJson(savedJson, nowSecs)
                     c.ping()
@@ -378,6 +384,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
                             error = false,
                             tab = AppTab.Home,
                         )
+                    refreshDownloadsState()
                     refreshHome()
                     restoreLocalQueueIfEmpty()
                 }
@@ -404,6 +411,11 @@ class MuscxViewModel(context: Context) : ViewModel() {
             toast("Enter a name for your server", true)
             return
         }
+        runCatching { TransportPolicy.validateServerUrl(address) }
+            .onFailure { err ->
+                toast(err.message ?: "Invalid server URL", true)
+                return
+            }
         if (!testOnly) resetAccountState()
         requests.scope.launch {
             _ui.value =
@@ -414,6 +426,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
                 )
             val result = requests.io {
                 runCatching {
+                    TransportPolicy.validateServerUrl(address)
                     val c = MuscxClient(address, username, secret, apiKey, name)
                     val ping = c.ping()
                     if (testOnly) {
@@ -455,6 +468,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
                                 error = false,
                                 tab = AppTab.Home,
                             )
+                        refreshDownloadsState()
                         refreshHome()
                     }
                 }
@@ -584,7 +598,18 @@ class MuscxViewModel(context: Context) : ViewModel() {
         }
     }
 
+    private fun cancelActiveDownloads() {
+        downloadBatchGeneration++
+        downloadStore.invalidate()
+        activeDownloadJobs.forEach { it.cancel() }
+        activeDownloadJobs.clear()
+        activeDownloadCalls.values.forEach { it.cancel() }
+        activeDownloadCalls.clear()
+        cancelledDownloads.clear()
+    }
+
     private fun resetAccountState() {
+        cancelActiveDownloads()
         requests.reset()
         history.clear()
         playbackVersion++
@@ -1443,9 +1468,19 @@ class MuscxViewModel(context: Context) : ViewModel() {
     }
 
     fun refreshDownloadsState() {
+        val acctKey = client?.let { accountKeyFor(it) }
+        if (acctKey == null) {
+            _ui.value =
+                _ui.value.copy(
+                    downloadedTracks = emptyList(),
+                    downloadedIds = emptySet(),
+                    downloadsTotalBytes = 0L,
+                )
+            return
+        }
         scope.launch(Dispatchers.IO) {
-            val list = downloadStore.listTracks()
-            val total = downloadStore.totalBytes()
+            val list = downloadStore.listTracks(acctKey)
+            val total = downloadStore.totalBytes(acctKey)
             _ui.value =
                 _ui.value.copy(
                     downloadedTracks = list,
@@ -1485,74 +1520,104 @@ class MuscxViewModel(context: Context) : ViewModel() {
             else "Queued ${pending.size} tracks for download",
             false,
         )
-        requests.scope.launch {
-            var ok = 0
-            var failed = 0
-            for (tr in pending) {
-                if (cancelledDownloads.remove(tr.id)) {
-                    removeTaskState(tr.id)
-                    continue
-                }
-                updateDownloadTask(
-                    tr.id,
-                    DownloadTask(tr, DownloadStatus.Downloading, 0L, tr.size.toLong().takeIf { it > 0L } ?: -1L),
-                )
-                val res = requests.io {
-                    runCatching {
-                        val url = c.downloadUrl(tr.id)
-                        downloadStore
-                            .download(
-                                track = tr,
-                                url = url,
-                                onCall = { call -> activeDownloadCalls[tr.id] = call },
-                                isCancelled = { tr.id in cancelledDownloads },
-                                onProgress = { read, total ->
-                                    scope.launch {
-                                        val existing = _ui.value.downloadTasks[tr.id] ?: return@launch
-                                        if (existing.status == DownloadStatus.Downloading) {
-                                            updateDownloadTask(
-                                                tr.id,
-                                                existing.copy(bytesRead = read, totalBytes = total),
-                                            )
-                                        }
-                                    }
-                                },
-                            )
-                            .getOrThrow()
-                    }
-                }
-                activeDownloadCalls.remove(tr.id)
-                if (cancelledDownloads.remove(tr.id)) {
-                    removeTaskState(tr.id)
-                    continue
-                }
-                res
-                    .onSuccess {
-                        ok++
+        val batchGen = downloadBatchGeneration
+        val storeGen = downloadStore.currentGeneration()
+        val acctKey = accountKeyFor(c)
+        val job =
+            requests.scope.launch {
+                var ok = 0
+                var failed = 0
+                for (tr in pending) {
+                    if (!isActive || batchGen != downloadBatchGeneration) break
+                    if (cancelledDownloads.remove(tr.id)) {
                         removeTaskState(tr.id)
-                        refreshDownloadsState()
+                        continue
                     }
-                    .onFailure { err ->
-                        failed++
-                        updateDownloadTask(
-                            tr.id,
-                            DownloadTask(
-                                track = tr,
-                                status = DownloadStatus.Failed,
-                                errorMessage = err.message ?: "Download failed",
-                            ),
-                        )
+                    updateDownloadTask(
+                        tr.id,
+                        DownloadTask(
+                            tr,
+                            DownloadStatus.Downloading,
+                            0L,
+                            tr.size.toLong().takeIf { it > 0L } ?: -1L,
+                        ),
+                    )
+                    val res = requests.io {
+                        runCatching {
+                            val url = c.downloadUrl(tr.id)
+                            downloadStore
+                                .download(
+                                    track = tr,
+                                    url = url,
+                                    accountKey = acctKey,
+                                    expectedGeneration = storeGen,
+                                    onCall = { call ->
+                                        if (batchGen != downloadBatchGeneration) {
+                                            call.cancel()
+                                        } else {
+                                            activeDownloadCalls[tr.id] = call
+                                        }
+                                    },
+                                    isCancelled = {
+                                        tr.id in cancelledDownloads ||
+                                            batchGen != downloadBatchGeneration
+                                    },
+                                    onProgress = { read, total ->
+                                        scope.launch {
+                                            if (batchGen != downloadBatchGeneration) return@launch
+                                            val existing =
+                                                _ui.value.downloadTasks[tr.id] ?: return@launch
+                                            if (existing.status == DownloadStatus.Downloading) {
+                                                updateDownloadTask(
+                                                    tr.id,
+                                                    existing.copy(
+                                                        bytesRead = read,
+                                                        totalBytes = total,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    },
+                                )
+                                .getOrThrow()
+                        }
                     }
+                    activeDownloadCalls.remove(tr.id)
+                    if (batchGen != downloadBatchGeneration) break
+                    if (cancelledDownloads.remove(tr.id)) {
+                        removeTaskState(tr.id)
+                        continue
+                    }
+                    res
+                        .onSuccess {
+                            ok++
+                            removeTaskState(tr.id)
+                            refreshDownloadsState()
+                        }
+                        .onFailure { err ->
+                            failed++
+                            updateDownloadTask(
+                                tr.id,
+                                DownloadTask(
+                                    track = tr,
+                                    status = DownloadStatus.Failed,
+                                    errorMessage = err.message ?: "Download failed",
+                                ),
+                            )
+                        }
+                }
+                if (batchGen != downloadBatchGeneration) return@launch
+                if (pending.size == 1 && ok == 1) {
+                    toast("Downloaded \"${pending.first().title}\"", false)
+                } else if (ok > 0 || failed > 0) {
+                    val msg =
+                        if (failed == 0) "Downloaded $ok tracks from $label"
+                        else "Downloaded $ok tracks ($failed failed)"
+                    toast(msg, failed > 0 && ok == 0)
+                }
             }
-            if (pending.size == 1 && ok == 1) {
-                toast("Downloaded \"${pending.first().title}\"", false)
-            } else if (ok > 0 || failed > 0) {
-                val msg =
-                    if (failed == 0) "Downloaded $ok tracks from $label"
-                    else "Downloaded $ok tracks ($failed failed)"
-                toast(msg, failed > 0 && ok == 0)
-            }
-        }
+        activeDownloadJobs.add(job)
+        job.invokeOnCompletion { activeDownloadJobs.remove(job) }
     }
 
     private fun updateDownloadTask(trackId: String, task: DownloadTask) {
@@ -1600,21 +1665,20 @@ class MuscxViewModel(context: Context) : ViewModel() {
     }
 
     fun removeDownload(trackId: String) {
+        val acctKey = client?.let { accountKeyFor(it) }
         cancelDownload(trackId)
         scope.launch(Dispatchers.IO) {
-            downloadStore.remove(trackId)
+            downloadStore.remove(trackId, acctKey)
             refreshDownloadsState()
         }
         toast("Removed download", false)
     }
 
     fun clearAllDownloads() {
-        activeDownloadCalls.values.forEach { it.cancel() }
-        activeDownloadCalls.clear()
-        cancelledDownloads.clear()
+        cancelActiveDownloads()
         _ui.value = _ui.value.copy(downloadTasks = emptyMap(), downloadingIds = emptySet())
         scope.launch(Dispatchers.IO) {
-            downloadStore.clear()
+            downloadStore.clear(onlyIfPendingClear = true)
             refreshDownloadsState()
         }
         toast("Cleared all downloads", false)
@@ -1942,11 +2006,11 @@ class MuscxViewModel(context: Context) : ViewModel() {
                     }
                 }
                 .build()
-        val localUri = downloadStore.localUri(track.id)
+        val clientRef = client ?: error("Connect to a server first")
+        val localUri = downloadStore.localUri(track.id, accountKeyFor(clientRef))
         val uri =
             localUri
                 ?: run {
-                    val clientRef = client ?: error("Connect to a server first")
                     val q = activeStreamQuality()
                     android.net.Uri.parse(clientRef.streamUrl(track.id, q.format, q.maxBitRate))
                 }

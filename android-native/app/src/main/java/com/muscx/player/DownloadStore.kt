@@ -6,6 +6,8 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -15,124 +17,214 @@ import uniffi.muscx_ffi.FfiArtistCredit
 import uniffi.muscx_ffi.FfiTrack
 
 /**
- * Manages offline audio downloads in app-private storage (`filesDir/downloads`).
+ * Manages offline audio downloads in app-private storage (`filesDir/downloads`), namespaced by
+ * server/account when an `accountKey` is supplied and guarded by a monotonic generation counter so
+ * cancelled or signed-out downloads can never commit after [invalidate] or [clear].
  *
  * Stores only audio bytes and track metadata — never OpenSubsonic credentials or URLs.
  */
 class DownloadStore(context: Context) {
-    private val dir = File(context.applicationContext.filesDir, "downloads").apply { mkdirs() }
-    private val indexFile = File(dir, "index.json")
+    private val rootDir = File(context.applicationContext.filesDir, "downloads").apply { mkdirs() }
     private val lock = Any()
+    private val generation = AtomicLong(0L)
+    private val pendingClear = AtomicBoolean(false)
     private val http =
         OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(120, TimeUnit.SECONDS)
             .build()
 
-    private fun fileFor(trackId: String): File {
-        val digest = MessageDigest.getInstance("SHA-256").digest(trackId.toByteArray(Charsets.UTF_8))
-        val hex = digest.joinToString("") { "%02x".format(it) }
-        return File(dir, "$hex.audio")
+    init {
+        synchronized(lock) { cleanOrphanedTempFilesLocked(rootDir) }
     }
 
-    fun isDownloaded(trackId: String): Boolean {
-        val f = fileFor(trackId)
-        return f.exists() && f.length() > 0L
-    }
+    fun currentGeneration(): Long = generation.get()
 
-    fun localUri(trackId: String): Uri? {
-        val f = fileFor(trackId)
-        return if (f.exists() && f.length() > 0L) Uri.fromFile(f) else null
-    }
-
-    fun totalBytes(): Long =
+    /**
+     * Synchronously invalidates every in-flight download commit and marks storage to be wiped
+     * before the next download starts (or when [clear] runs on an I/O thread).
+     */
+    fun invalidate(): Long =
         synchronized(lock) {
-            dir.listFiles()?.filter { it.isFile && it.name.endsWith(".audio") }?.sumOf { it.length() }
-                ?: 0L
+            pendingClear.set(true)
+            generation.incrementAndGet()
         }
 
-    fun listTracks(): List<FfiTrack> {
+    private fun sha256Hex(value: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun dirFor(accountKey: String?): File =
+        if (accountKey.isNullOrBlank()) rootDir
+        else File(rootDir, "acct_${sha256Hex(accountKey).take(16)}")
+
+    private fun fileFor(trackId: String, accountKey: String? = null): File =
+        File(dirFor(accountKey), "${sha256Hex(trackId)}.audio")
+
+    private fun indexFileFor(accountKey: String? = null): File =
+        File(dirFor(accountKey), "index.json")
+
+    fun isDownloaded(trackId: String, accountKey: String? = null): Boolean =
         synchronized(lock) {
-            return readIndexLocked().filter { isDownloaded(it.id) }
+            if (pendingClear.get()) return false
+            val f = fileFor(trackId, accountKey)
+            f.exists() && f.length() > 0L
+        }
+
+    fun localUri(trackId: String, accountKey: String? = null): Uri? =
+        synchronized(lock) {
+            if (pendingClear.get()) return null
+            val f = fileFor(trackId, accountKey)
+            if (f.exists() && f.length() > 0L) Uri.fromFile(f) else null
+        }
+
+    fun totalBytes(accountKey: String? = null): Long =
+        synchronized(lock) {
+            if (pendingClear.get()) return 0L
+            val target = dirFor(accountKey)
+            if (!target.exists()) return 0L
+            target
+                .walkTopDown()
+                .filter { it.isFile && it.name.endsWith(".audio") }
+                .sumOf { it.length() }
+        }
+
+    fun tempBytes(): Long =
+        synchronized(lock) {
+            if (!rootDir.exists()) return 0L
+            rootDir
+                .walkTopDown()
+                .filter { it.isFile && it.name.endsWith(".tmp") }
+                .sumOf { it.length() }
+        }
+
+    fun listTracks(accountKey: String? = null): List<FfiTrack> {
+        synchronized(lock) {
+            if (pendingClear.get()) return emptyList()
+            val indexFile = indexFileFor(accountKey)
+            return readIndexLocked(indexFile).filter { track ->
+                val f = fileFor(track.id, accountKey)
+                f.exists() && f.length() > 0L
+            }
         }
     }
 
     fun download(
         track: FfiTrack,
         url: String,
+        accountKey: String? = null,
+        expectedGeneration: Long = currentGeneration(),
         onCall: (Call) -> Unit = {},
         isCancelled: () -> Boolean = { false },
         onProgress: (bytesRead: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): Result<Unit> = runCatching {
-        if (!dir.exists()) dir.mkdirs()
-        val dest = fileFor(track.id)
-        val tmp = File(dir, "${dest.name}.tmp")
-        val request = Request.Builder().url(url).build()
-        val call = http.newCall(request)
-        onCall(call)
-        call.execute().use { response ->
-            if (!response.isSuccessful) {
-                error("Server returned HTTP ${response.code}")
+        synchronized(lock) {
+            if (generation.get() != expectedGeneration || isCancelled()) {
+                throw CancellationException("Download cancelled")
             }
-            val body = response.body ?: error("Empty download response")
-            val total = body.contentLength().coerceAtLeast(-1L)
-            var readTotal = 0L
-            var lastReportMs = 0L
-            val buf = ByteArray(16 * 1024)
-            body.byteStream().use { input ->
-                tmp.outputStream().use { output ->
-                    while (true) {
-                        if (isCancelled()) {
-                            tmp.delete()
-                            throw CancellationException("Download cancelled")
-                        }
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        output.write(buf, 0, n)
-                        readTotal += n
-                        val now = System.currentTimeMillis()
-                        if (now - lastReportMs >= 150L || (total > 0L && readTotal >= total)) {
-                            lastReportMs = now
-                            onProgress(readTotal, total)
+            if (pendingClear.getAndSet(false)) {
+                deleteRecursiveLocked(rootDir, deleteRoot = false)
+            }
+        }
+        val targetDir = dirFor(accountKey).apply { mkdirs() }
+        val dest = fileFor(track.id, accountKey)
+        val indexFile = indexFileFor(accountKey)
+        val tmp = File(targetDir, "${dest.name}.tmp")
+        var committed = false
+        try {
+            val request = Request.Builder().url(url).build()
+            val call = http.newCall(request)
+            onCall(call)
+            call.execute().use { response ->
+                if (!response.isSuccessful) {
+                    error("Server returned HTTP ${response.code}")
+                }
+                val body = response.body ?: error("Empty download response")
+                val total = body.contentLength().coerceAtLeast(-1L)
+                var readTotal = 0L
+                var lastReportMs = 0L
+                val buf = ByteArray(16 * 1024)
+                body.byteStream().use { input ->
+                    tmp.outputStream().use { output ->
+                        while (true) {
+                            if (isCancelled() || generation.get() != expectedGeneration) {
+                                throw CancellationException("Download cancelled")
+                            }
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            output.write(buf, 0, n)
+                            readTotal += n
+                            val now = System.currentTimeMillis()
+                            if (now - lastReportMs >= 150L || (total > 0L && readTotal >= total)) {
+                                lastReportMs = now
+                                onProgress(readTotal, total)
+                            }
                         }
                     }
                 }
             }
-        }
-        if (isCancelled()) {
-            tmp.delete()
-            throw CancellationException("Download cancelled")
-        }
-        if (tmp.length() == 0L) {
-            tmp.delete()
-            error("Downloaded file was empty")
-        }
-        if (!tmp.renameTo(dest)) {
-            tmp.copyTo(dest, overwrite = true)
-            tmp.delete()
-        }
-        synchronized(lock) {
-            val existing = readIndexLocked().filter { it.id != track.id }.toMutableList()
-            existing.add(0, track)
-            writeIndexLocked(existing)
-        }
-    }
-
-    fun remove(trackId: String) {
-        synchronized(lock) {
-            fileFor(trackId).delete()
-            val updated = readIndexLocked().filter { it.id != trackId }
-            writeIndexLocked(updated)
+            if (tmp.length() == 0L) {
+                error("Downloaded file was empty")
+            }
+            synchronized(lock) {
+                if (isCancelled() || generation.get() != expectedGeneration) {
+                    throw CancellationException("Download cancelled")
+                }
+                if (!targetDir.exists()) targetDir.mkdirs()
+                if (!tmp.renameTo(dest)) {
+                    tmp.copyTo(dest, overwrite = true)
+                    tmp.delete()
+                }
+                val existing =
+                    readIndexLocked(indexFile).filter { it.id != track.id }.toMutableList()
+                existing.add(0, track)
+                writeIndexLocked(indexFile, existing)
+                committed = true
+            }
+        } finally {
+            if (!committed) {
+                tmp.delete()
+            }
         }
     }
 
-    fun clear() {
+    fun remove(trackId: String, accountKey: String? = null) {
         synchronized(lock) {
-            dir.listFiles()?.forEach { it.delete() }
+            fileFor(trackId, accountKey).delete()
+            val indexFile = indexFileFor(accountKey)
+            val updated = readIndexLocked(indexFile).filter { it.id != trackId }
+            writeIndexLocked(indexFile, updated)
         }
     }
 
-    private fun readIndexLocked(): List<FfiTrack> {
+    fun clear(onlyIfPendingClear: Boolean = false) {
+        synchronized(lock) {
+            if (!onlyIfPendingClear) {
+                generation.incrementAndGet()
+                deleteRecursiveLocked(rootDir, deleteRoot = false)
+                pendingClear.set(false)
+            } else if (pendingClear.getAndSet(false)) {
+                deleteRecursiveLocked(rootDir, deleteRoot = false)
+            }
+        }
+    }
+
+    private fun cleanOrphanedTempFilesLocked(dir: File) {
+        if (!dir.exists()) return
+        dir.walkBottomUp().filter { it.isFile && it.name.endsWith(".tmp") }.forEach { it.delete() }
+    }
+
+    private fun deleteRecursiveLocked(target: File, deleteRoot: Boolean) {
+        if (!target.exists()) return
+        target.listFiles()?.forEach { child ->
+            if (child.isDirectory) deleteRecursiveLocked(child, deleteRoot = true)
+            else child.delete()
+        }
+        if (deleteRoot) target.delete()
+    }
+
+    private fun readIndexLocked(indexFile: File): List<FfiTrack> {
         if (!indexFile.exists() || indexFile.length() == 0L) return emptyList()
         return runCatching {
             val arr = JSONArray(indexFile.readText())
@@ -174,7 +266,9 @@ class DownloadStore(context: Context) {
             .getOrDefault(emptyList())
     }
 
-    private fun writeIndexLocked(tracks: List<FfiTrack>) {
+    private fun writeIndexLocked(indexFile: File, tracks: List<FfiTrack>) {
+        val parent = indexFile.parentFile ?: rootDir
+        if (!parent.exists()) parent.mkdirs()
         val arr = JSONArray()
         tracks.forEach { t ->
             val credits = JSONArray()
@@ -204,10 +298,13 @@ class DownloadStore(context: Context) {
                     .put("userRating", t.userRating.toInt())
             )
         }
-        val tmp = File(dir, "index.json.tmp")
-        tmp.writeText(arr.toString())
-        if (!tmp.renameTo(indexFile)) {
-            indexFile.writeText(arr.toString())
+        val tmp = File(parent, "${indexFile.name}.tmp")
+        try {
+            tmp.writeText(arr.toString())
+            if (!tmp.renameTo(indexFile)) {
+                indexFile.writeText(arr.toString())
+            }
+        } finally {
             tmp.delete()
         }
     }
