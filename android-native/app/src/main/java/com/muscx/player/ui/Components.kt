@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +37,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -127,7 +132,8 @@ fun CircleIconButton(
 ) {
     Box(
         modifier =
-            Modifier.size(size)
+            Modifier.minimumInteractiveComponentSize()
+                .size(size)
                 .clip(CircleShape)
                 .background(Color.Transparent)
                 .then(
@@ -141,7 +147,7 @@ fun CircleIconButton(
                         Modifier
                     }
                 )
-                .clickable(onClick = onClick),
+                .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -292,12 +298,15 @@ fun TrackRow(
         )
         if (onMore != null) {
             Box(
-                modifier = Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onMore),
+                modifier =
+                    Modifier.size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClick = onMore),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_more_vert),
-                    contentDescription = "Track options",
+                    contentDescription = "Options for ${track.title}",
                     tint = MuscxColors.OnSurfaceVariant,
                     modifier = Modifier.size(18.dp),
                 )
@@ -388,13 +397,23 @@ fun MiniPlayerBar(
     }
 }
 
-/** Floating pill navigation bar adapted directly from `FooterNavigation.tsx`. */
+/** Floating pill navigation bar with accurate origin tab highlighting and tab semantics. */
 @Composable
 fun FloatingPillNav(
     activeTab: AppTab,
+    originTab: AppTab = activeTab,
     onSelect: (AppTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val selectedRoot =
+        when (activeTab) {
+            AppTab.Home,
+            AppTab.Search,
+            AppTab.Library -> activeTab
+            else ->
+                if (originTab in listOf(AppTab.Home, AppTab.Search, AppTab.Library)) originTab
+                else AppTab.Library
+        }
     Box(
         modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
@@ -419,33 +438,29 @@ fun FloatingPillNav(
                     Triple(AppTab.Library, "Library", R.drawable.ic_library_music),
                 )
                 .forEach { (tab, label, iconRes) ->
-                    val selected =
-                        activeTab == tab ||
-                            (tab == AppTab.Library &&
-                                activeTab in
-                                    listOf(
-                                        AppTab.AlbumDetail,
-                                        AppTab.PlaylistDetail,
-                                        AppTab.ArtistDetail,
-                                    ))
+                    val isSelected = selectedRoot == tab
                     Column(
                         modifier =
                             Modifier.weight(1f)
                                 .height(56.dp)
                                 .clip(RoundedCornerShape(MuscxRadius.Pill))
                                 .background(
-                                    if (selected) MuscxColors.PrimaryContainer
+                                    if (isSelected) MuscxColors.PrimaryContainer
                                     else Color.Transparent
                                 )
+                                .semantics {
+                                    selected = isSelected
+                                    role = Role.Tab
+                                }
                                 .clickable { onSelect(tab) },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Icon(
                             painter = painterResource(iconRes),
-                            contentDescription = label,
+                            contentDescription = null,
                             tint =
-                                if (selected) MuscxColors.OnPrimaryContainer
+                                if (isSelected) MuscxColors.OnPrimaryContainer
                                 else MuscxColors.OnSurfaceVariant,
                             modifier = Modifier.size(24.dp),
                         )
@@ -455,9 +470,9 @@ fun FloatingPillNav(
                             fontFamily = LatoFamily,
                             fontSize = 12.sp,
                             lineHeight = 20.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             color =
-                                if (selected) MuscxColors.OnPrimaryContainer
+                                if (isSelected) MuscxColors.OnPrimaryContainer
                                 else MuscxColors.OnSurfaceVariant,
                         )
                     }

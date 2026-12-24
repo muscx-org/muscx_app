@@ -195,6 +195,7 @@ fun LibraryHubScreen(
                             Triple(LibraryKind.Artists, R.drawable.ic_mic, "Artists"),
                             Triple(LibraryKind.Albums, R.drawable.ic_album, "Albums"),
                             Triple(LibraryKind.Songs, R.drawable.ic_music_note, "Songs"),
+                            Triple(LibraryKind.Favorites, R.drawable.ic_star_outline, "Favorites"),
                             Triple(LibraryKind.Downloads, R.drawable.ic_download, "Downloads"),
                         )
                         .forEach { (kind, icon, label) ->
@@ -300,6 +301,7 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
             .dp
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
+    var showClearDownloadsConfirm by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(top = 20.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -316,8 +318,8 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
                         })
                     }
                     LibraryKind.Downloads -> {
-                        if (ui.downloadedTracks.isNotEmpty()) {
-                            TextButton(onClick = { vm.clearAllDownloads() }) {
+                        if (ui.downloadedTracks.isNotEmpty() || ui.downloadTasks.isNotEmpty()) {
+                            TextButton(onClick = { showClearDownloadsConfirm = true }) {
                                 Text("Clear all", color = MuscxColors.Error)
                             }
                         }
@@ -395,11 +397,129 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
                     }
                 }
             LibraryKind.Downloads -> {
-                val downloaded = ui.downloadedTracks.filter { matches(it.title) || matches(it.artist) }
+                val activeTasks =
+                    ui.downloadTasks.values.filter {
+                        it.status in listOf(DownloadStatus.Queued, DownloadStatus.Downloading)
+                    }
+                val failedTasks =
+                    ui.downloadTasks.values.filter { it.status == DownloadStatus.Failed }
+                val downloaded =
+                    ui.downloadedTracks.filter { matches(it.title) || matches(it.artist) }
                 LazyColumn(
                     contentPadding = PaddingValues(bottom = 200.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (activeTasks.isNotEmpty()) {
+                        item { SectionHeader("Downloading (${activeTasks.size})") }
+                        items(activeTasks, key = { "act-${it.track.id}" }) { task ->
+                            Column(
+                                modifier =
+                                    Modifier.fillMaxWidth()
+                                        .clip(RoundedCornerShape(MuscxRadius.Md))
+                                        .background(MuscxColors.SurfaceContainer)
+                                        .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    CoverArt(vm, task.track.coverArt, task.track.album, 40.dp, 6.dp)
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            task.track.title,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val progressText =
+                                            when {
+                                                task.status == DownloadStatus.Queued -> "Queued"
+                                                task.totalBytes > 0L ->
+                                                    "${formatBytes(task.bytesRead)} / ${formatBytes(task.totalBytes)}"
+                                                task.bytesRead > 0L -> formatBytes(task.bytesRead)
+                                                else -> "Starting…"
+                                            }
+                                        Text(progressText, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    TextButton(onClick = { vm.cancelDownload(task.track.id) }) {
+                                        Text("Cancel", color = MuscxColors.OnSurfaceVariant)
+                                    }
+                                }
+                                if (task.status == DownloadStatus.Downloading && task.totalBytes > 0L) {
+                                    val frac =
+                                        (task.bytesRead.toFloat() / task.totalBytes.toFloat())
+                                            .coerceIn(0f, 1f)
+                                    LinearProgressIndicator(
+                                        progress = { frac },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = MuscxColors.Tertiary,
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        color = MuscxColors.Tertiary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (failedTasks.isNotEmpty()) {
+                        item {
+                            SpacerH(4.dp)
+                            SectionHeader(
+                                "Failed (${failedTasks.size})",
+                                actionLabel = "Retry all",
+                                onAction = { vm.retryAllFailedDownloads() },
+                            )
+                        }
+                        items(failedTasks, key = { "fail-${it.track.id}" }) { task ->
+                            Row(
+                                modifier =
+                                    Modifier.fillMaxWidth()
+                                        .clip(RoundedCornerShape(MuscxRadius.Md))
+                                        .background(Color(0xFF331815))
+                                        .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        task.track.title,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        task.errorMessage ?: "Download failed",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MuscxColors.Error,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                TextButton(onClick = { vm.retryDownload(task.track.id) }) {
+                                    Text("Retry", color = MuscxColors.Tertiary)
+                                }
+                                IconButton(onClick = { vm.dismissFailedDownload(task.track.id) }) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_close),
+                                        contentDescription = "Dismiss ${task.track.title}",
+                                        tint = MuscxColors.OnSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (downloaded.isNotEmpty()) {
+                        item {
+                            SpacerH(4.dp)
+                            SectionHeader(
+                                "Downloaded (${downloaded.size} · ${formatBytes(ui.downloadsTotalBytes)})"
+                            )
+                        }
+                    }
                     items(downloaded, key = { "dl-${it.id}" }) { track ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -420,14 +540,14 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
                             IconButton(onClick = { vm.removeDownload(track.id) }) {
                                 Icon(
                                     painterResource(R.drawable.ic_delete),
-                                    contentDescription = "Remove download",
+                                    contentDescription = "Remove download for ${track.title}",
                                     tint = MuscxColors.OnSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
                         }
                     }
-                    if (downloaded.isEmpty()) {
+                    if (downloaded.isEmpty() && activeTasks.isEmpty() && failedTasks.isEmpty()) {
                         item {
                             EmptyCollection(
                                 "No downloads yet",
@@ -436,6 +556,33 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
                             )
                         }
                     }
+                }
+                if (showClearDownloadsConfirm) {
+                    AlertDialog(
+                        onDismissRequest = { showClearDownloadsConfirm = false },
+                        containerColor = MuscxColors.SurfaceContainerHigh,
+                        title = { Text("Clear all downloads?") },
+                        text = {
+                            Text(
+                                "This cancels active downloads and removes ${ui.downloadedTracks.size} offline track(s) (${formatBytes(ui.downloadsTotalBytes)})."
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    showClearDownloadsConfirm = false
+                                    vm.clearAllDownloads()
+                                }
+                            ) {
+                                Text("Clear all", color = MuscxColors.Error)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showClearDownloadsConfirm = false }) {
+                                Text("Cancel")
+                            }
+                        },
+                    )
                 }
             }
             LibraryKind.Songs,
@@ -559,8 +706,10 @@ private fun CatalogRow(
     HorizontalDivider(thickness = 0.5.dp, color = MuscxColors.OutlineVariant.copy(alpha = 0.33f))
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiState) {
+    var activePicker by remember { mutableStateOf<String?>(null) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp),
@@ -607,7 +756,7 @@ fun SettingsScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiStat
                 Switch(checked = ui.shuffle, onCheckedChange = { vm.toggleShuffle() })
             }
             LibraryLink("Repeat", ui.repeat.replaceFirstChar { it.uppercase() }) {
-                vm.cycleRepeat()
+                activePicker = "repeat"
             }
             LibraryLink(
                 "ReplayGain",
@@ -617,32 +766,17 @@ fun SettingsScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiStat
                     else -> "Off"
                 },
             ) {
-                val next =
-                    when (ui.replayGainMode) {
-                        "album" -> "track"
-                        "track" -> "off"
-                        else -> "album"
-                    }
-                vm.setReplayGainMode(next)
+                activePicker = "replaygain"
             }
             LibraryLink("Wi-Fi streaming", ui.wifiQuality.label) {
-                val values = StreamQuality.entries
-                val next = values[(values.indexOf(ui.wifiQuality) + 1) % values.size]
-                vm.setWifiQuality(next)
+                activePicker = "wifi"
             }
             LibraryLink("Mobile data streaming", ui.cellularQuality.label) {
-                val values = listOf(
-                    StreamQuality.OPUS_192,
-                    StreamQuality.OPUS_128,
-                    StreamQuality.MP3_320,
-                    StreamQuality.RAW,
-                )
-                val next = values[(values.indexOf(ui.cellularQuality) + 1) % values.size]
-                vm.setCellularQuality(next)
+                activePicker = "cellular"
             }
             LibraryLink(
                 "Downloads",
-                if (ui.downloadedTracks.isEmpty()) "No offline tracks"
+                if (ui.downloadedTracks.isEmpty() && ui.downloadTasks.isEmpty()) "No offline tracks"
                 else "${ui.downloadedTracks.size} tracks · ${formatBytes(ui.downloadsTotalBytes)}",
             ) {
                 vm.openCollection(LibraryKind.Downloads)
@@ -650,13 +784,43 @@ fun SettingsScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiStat
             LibraryLink(
                 "Playback devices",
                 if (connect.connected) "${connect.devices.size} other devices available"
-                else "Continue listening on another device",
+                else "Switch playback to another device",
             ) {
-                vm.openOverlay(AppTab.Connect)
+                vm.openDevicesSheet()
             }
-            LibraryLink("Playback queue", "Save or continue your queue") {
+            LibraryLink("Playback queue", "Save or restore your queue") {
                 vm.openOverlay(AppTab.Queue)
             }
+        }
+        SettingsSection("Advanced") {
+            Text(
+                connect.status,
+                style = MaterialTheme.typography.labelMedium,
+                color =
+                    if (connect.connected) MuscxColors.Tertiary else MuscxColors.OnSurfaceVariant,
+            )
+            OutlinedTextField(
+                value = ui.relayUrl,
+                onValueChange = { vm.setRelayUrl(it) },
+                label = { Text("Handoff relay WebSocket URL") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton(
+                    text = if (connect.connected) "Reconnect" else "Connect relay",
+                    primary = true,
+                    onClick = { vm.connectBridge.connect(ui.relayUrl) },
+                )
+                if (connect.connected) {
+                    PillButton(text = "Disconnect", onClick = { vm.connectBridge.disconnect() })
+                }
+            }
+            Text(
+                "Saved securely with Android Keystore. Automatically reconnects if dropped.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MuscxColors.OnSurfaceVariant,
+            )
         }
         if (ui.serverName != null)
             SettingsSection("Account") {
@@ -679,6 +843,134 @@ fun SettingsScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiStat
             )
         }
         Spacer(Modifier.height(24.dp))
+    }
+
+    when (activePicker) {
+        "repeat" ->
+            SingleChoiceSheet(
+                title = "Repeat mode",
+                options =
+                    listOf(
+                        Triple("off", "Off", "Stop after the last track in the queue."),
+                        Triple("all", "All", "Loop back to the beginning when the queue finishes."),
+                        Triple("one", "One", "Repeat the current track indefinitely."),
+                    ),
+                selectedKey = ui.repeat,
+                onSelect = {
+                    vm.setRepeat(it)
+                    activePicker = null
+                },
+                onDismiss = { activePicker = null },
+            )
+        "replaygain" ->
+            SingleChoiceSheet(
+                title = "ReplayGain",
+                options =
+                    listOf(
+                        Triple("album", "Album", "Matches loudness across albums while keeping dynamics between tracks."),
+                        Triple("track", "Track", "Normalizes each track individually for mixed playlists."),
+                        Triple("off", "Off", "Play audio at its exact unmodified level."),
+                    ),
+                selectedKey = ui.replayGainMode,
+                onSelect = {
+                    vm.setReplayGainMode(it)
+                    activePicker = null
+                },
+                onDismiss = { activePicker = null },
+            )
+        "wifi" ->
+            SingleChoiceSheet(
+                title = "Wi-Fi streaming quality",
+                options =
+                    listOf(
+                        Triple(StreamQuality.RAW.key, "Original (Lossless)", "Direct stream with no transcoding."),
+                        Triple(StreamQuality.OPUS_192.key, "Opus 192 kbps", "Transparent compression with lower bandwidth."),
+                        Triple(StreamQuality.MP3_320.key, "MP3 320 kbps", "High-bitrate universal compatibility."),
+                        Triple(StreamQuality.OPUS_128.key, "Opus 128 kbps", "Lightweight streaming for slow connections."),
+                    ),
+                selectedKey = ui.wifiQuality.key,
+                onSelect = {
+                    vm.setWifiQuality(StreamQuality.fromKey(it))
+                    activePicker = null
+                },
+                onDismiss = { activePicker = null },
+            )
+        "cellular" ->
+            SingleChoiceSheet(
+                title = "Mobile data streaming quality",
+                options =
+                    listOf(
+                        Triple(StreamQuality.OPUS_192.key, "Opus 192 kbps", "Recommended balance of fidelity and data usage."),
+                        Triple(StreamQuality.OPUS_128.key, "Opus 128 kbps", "Saves mobile data on metered plans."),
+                        Triple(StreamQuality.MP3_320.key, "MP3 320 kbps", "High-bitrate fallback if Opus is unsupported."),
+                        Triple(StreamQuality.RAW.key, "Original (Lossless)", "Full source files — uses significant mobile data."),
+                    ),
+                selectedKey = ui.cellularQuality.key,
+                onSelect = {
+                    vm.setCellularQuality(StreamQuality.fromKey(it))
+                    activePicker = null
+                },
+                onDismiss = { activePicker = null },
+            )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SingleChoiceSheet(
+    title: String,
+    options: List<Triple<String, String, String>>,
+    selectedKey: String,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color(0xFF141414),
+        contentColor = MuscxColors.OnSurface,
+        dragHandle = null,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.headlineSmall)
+            SpacerH(4.dp)
+            options.forEach { (key, label, detail) ->
+                val isSelected = key == selectedKey
+                Row(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(MuscxRadius.Md))
+                            .background(
+                                if (isSelected) MuscxColors.SurfaceContainerHigh
+                                else Color.Transparent
+                            )
+                            .clickable { onSelect(key) }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    RadioButton(
+                        selected = isSelected,
+                        onClick = { onSelect(key) },
+                        colors =
+                            RadioButtonDefaults.colors(selectedColor = MuscxColors.Tertiary),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(label, style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            detail,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MuscxColors.OnSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            SpacerH(4.dp)
+        }
     }
 }
 

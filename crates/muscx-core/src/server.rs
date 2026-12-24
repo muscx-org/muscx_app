@@ -318,13 +318,35 @@ impl Server {
         Ok(serde_json::from_value(node.clone())?)
     }
     pub fn search(&self, query: &str) -> Result<SearchResults> {
+        self.search_paged(query, 100, 0, 100, 0, 100, 0)
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub fn search_paged(
+        &self,
+        query: &str,
+        song_count: u32,
+        song_offset: u32,
+        album_count: u32,
+        album_offset: u32,
+        artist_count: u32,
+        artist_offset: u32,
+    ) -> Result<SearchResults> {
+        let sc = song_count.clamp(0, 500).to_string();
+        let so = song_offset.to_string();
+        let ac = album_count.clamp(0, 500).to_string();
+        let ao = album_offset.to_string();
+        let rc = artist_count.clamp(0, 500).to_string();
+        let ro = artist_offset.to_string();
         let root = self.get(
             "search3",
             &[
                 ("query", query),
-                ("songCount", "100"),
-                ("albumCount", "100"),
-                ("artistCount", "100"),
+                ("songCount", &sc),
+                ("songOffset", &so),
+                ("albumCount", &ac),
+                ("albumOffset", &ao),
+                ("artistCount", &rc),
+                ("artistOffset", &ro),
             ],
         )?;
         let result = &root["searchResult3"];

@@ -777,6 +777,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_muscx_ffi_checksum_method_muscxclient_search(
     ): Int
+    external fun uniffi_muscx_ffi_checksum_method_muscxclient_search_paged(
+    ): Int
     external fun uniffi_muscx_ffi_checksum_method_muscxclient_set_favorite(
     ): Int
     external fun uniffi_muscx_ffi_checksum_method_muscxclient_set_rating(
@@ -895,6 +897,8 @@ internal object UniffiLib {
     external fun uniffi_muscx_ffi_fn_method_muscxclient_scrobble(`ptr`: Long,`id`: RustBuffer.ByValue,`timeMs`: Long,`submission`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_muscx_ffi_fn_method_muscxclient_search(`ptr`: Long,`query`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_muscx_ffi_fn_method_muscxclient_search_paged(`ptr`: Long,`query`: RustBuffer.ByValue,`songCount`: Int,`songOffset`: Int,`albumCount`: Int,`albumOffset`: Int,`artistCount`: Int,`artistOffset`: Int,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_muscx_ffi_fn_method_muscxclient_set_favorite(`ptr`: Long,`id`: RustBuffer.ByValue,`starred`: Byte,`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1133,6 +1137,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muscx_ffi_checksum_method_muscxclient_search() and 0xFFFF) != 32447) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_muscx_ffi_checksum_method_muscxclient_search_paged() and 0xFFFF) != 34785) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_muscx_ffi_checksum_method_muscxclient_set_favorite() and 0xFFFF) != 5131) {
@@ -1650,6 +1657,8 @@ public interface MuscxClientInterface {
     
     fun `search`(`query`: kotlin.String): FfiSearchResults
     
+    fun `searchPaged`(`query`: kotlin.String, `songCount`: kotlin.UInt, `songOffset`: kotlin.UInt, `albumCount`: kotlin.UInt, `albumOffset`: kotlin.UInt, `artistCount`: kotlin.UInt, `artistOffset`: kotlin.UInt): FfiSearchResults
+    
     fun `setFavorite`(`id`: kotlin.String, `starred`: kotlin.Boolean, `kind`: FfiFavoriteKind)
     
     fun `setRating`(`id`: kotlin.String, `rating`: kotlin.UByte)
@@ -2090,6 +2099,27 @@ open class MuscxClient: Disposable, AutoCloseable, MuscxClientInterface
         it,
         
         FfiConverterString.lower(`query`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MuscxCoreException::class)override fun `searchPaged`(`query`: kotlin.String, `songCount`: kotlin.UInt, `songOffset`: kotlin.UInt, `albumCount`: kotlin.UInt, `albumOffset`: kotlin.UInt, `artistCount`: kotlin.UInt, `artistOffset`: kotlin.UInt): FfiSearchResults {
+            return FfiConverterTypeFfiSearchResults.lift(
+    callWithHandle {
+    uniffiRustCallWithError(MuscxCoreException) { _status ->
+    UniffiLib.uniffi_muscx_ffi_fn_method_muscxclient_search_paged(
+        it,
+        
+        FfiConverterString.lower(`query`),
+        FfiConverterUInt.lower(`songCount`),
+        FfiConverterUInt.lower(`songOffset`),
+        FfiConverterUInt.lower(`albumCount`),
+        FfiConverterUInt.lower(`albumOffset`),
+        FfiConverterUInt.lower(`artistCount`),
+        FfiConverterUInt.lower(`artistOffset`),_status)
 }
     }
     )

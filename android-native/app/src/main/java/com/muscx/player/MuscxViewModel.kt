@@ -77,6 +77,20 @@ enum class SearchFilter(val label: String) {
     Playlists("Playlists"),
 }
 
+enum class DownloadStatus {
+    Queued,
+    Downloading,
+    Failed,
+}
+
+data class DownloadTask(
+    val track: FfiTrack,
+    val status: DownloadStatus,
+    val bytesRead: Long = 0L,
+    val totalBytes: Long = -1L,
+    val errorMessage: String? = null,
+)
+
 data class PlayerUiState(
     val serverName: String? = null,
     val serverAddress: String? = null,
@@ -85,6 +99,9 @@ data class PlayerUiState(
     val refreshing: Boolean = false,
     val status: String = "",
     val error: Boolean = false,
+    val statusActionLabel: String? = null,
+    val statusActionId: String? = null,
+    val showDevicesSheet: Boolean = false,
     val albums: List<FfiAlbum> = emptyList(),
     val recentAlbums: List<FfiAlbum> = emptyList(),
     val frequentAlbums: List<FfiAlbum> = emptyList(),
@@ -109,6 +126,11 @@ data class PlayerUiState(
     val searchQuery: String = "",
     val searchFilter: SearchFilter = SearchFilter.All,
     val searchResults: FfiSearchResults? = null,
+    val searchError: String? = null,
+    val searchLoadingMore: Boolean = false,
+    val searchHasMoreSongs: Boolean = false,
+    val searchHasMoreAlbums: Boolean = false,
+    val searchHasMoreArtists: Boolean = false,
     val collectionKind: LibraryKind = LibraryKind.Albums,
     val collectionQuery: String = "",
     val collectionResults: FfiSearchResults? = null,
@@ -130,6 +152,7 @@ data class PlayerUiState(
     val downloadedIds: Set<String> = emptySet(),
     val downloadedTracks: List<FfiTrack> = emptyList(),
     val downloadingIds: Set<String> = emptySet(),
+    val downloadTasks: Map<String, DownloadTask> = emptyMap(),
     val downloadsTotalBytes: Long = 0L,
     val tab: AppTab = AppTab.Home,
     val previousTab: AppTab = AppTab.Home,
@@ -181,6 +204,9 @@ class MuscxViewModel(context: Context) : ViewModel() {
     private val relayPrefs = RelayPrefs(context.applicationContext)
     private val audioPrefs = AudioPrefs(context.applicationContext)
     private val downloadStore = DownloadStore(context.applicationContext)
+    private val activeDownloadCalls = ConcurrentHashMap<String, okhttp3.Call>()
+    private val cancelledDownloads = ConcurrentHashMap.newKeySet<String>()
+    private var clearedQueueBackup: QueueStore.Snapshot? = null
     private val coverDiskCache = CoverDiskCache(context.applicationContext)
     private val queueStore = QueueStore(context.applicationContext)
     private var localQueueRestored = false
@@ -219,8 +245,14 @@ class MuscxViewModel(context: Context) : ViewModel() {
                         transfer.id,
                         "Target audio engine could not load the stream",
                     )
-                _ui.value = _ui.value.copy(playing = false)
-                toast("Could not play this track. Check the server or file format.", true)
+                _ui.value =
+                    _ui.value.copy(
+                        playing = false,
+                        status = "Could not play this track. Check the server or file format.",
+                        error = true,
+                        statusActionLabel = "Retry",
+                        statusActionId = "retry_playback",
+                    )
             }
         }
 
@@ -587,29 +619,116 @@ class MuscxViewModel(context: Context) : ViewModel() {
         toast("Signed out", false)
     }
 
+    fun openDevicesSheet() {
+        _ui.value = _ui.value.copy(showDevicesSheet = true)
+    }
+
+    fun dismissDevicesSheet() {
+        _ui.value = _ui.value.copy(showDevicesSheet = false)
+    }
+
     fun updateSearch(query: String) {
-        _ui.value = _ui.value.copy(searchQuery = query)
+        _ui.value =
+            _ui.value.copy(
+                searchQuery = query,
+                searchError = null,
+                searchHasMoreSongs = false,
+                searchHasMoreAlbums = false,
+                searchHasMoreArtists = false,
+            )
         searchJob?.cancel()
         val c = client ?: return
         if (query.trim().isEmpty()) {
-            _ui.value = _ui.value.copy(searchResults = null, searchBusy = false)
+            _ui.value = _ui.value.copy(searchResults = null, searchBusy = false, searchError = null)
             return
         }
         searchJob =
             requests.scope.launch {
                 delay(320)
-                _ui.value = _ui.value.copy(searchBusy = true)
-                val result = requests.io { runCatching { c.search(query.trim()) } }
-                result
-                    .onSuccess { res ->
-                        res.tracks.forEach { trackCache[it.id] = it }
-                        _ui.value = _ui.value.copy(searchResults = res, searchBusy = false)
-                    }
-                    .onFailure { err ->
-                        _ui.value = _ui.value.copy(searchBusy = false)
-                        toast(err.message ?: "Search failed", true)
-                    }
+                runSearch(c, query.trim())
             }
+    }
+
+    fun retrySearch() {
+        val c = client ?: return
+        val q = _ui.value.searchQuery.trim()
+        if (q.isEmpty()) return
+        searchJob?.cancel()
+        searchJob = requests.scope.launch { runSearch(c, q) }
+    }
+
+    private suspend fun runSearch(c: MuscxClient, query: String) {
+        _ui.value = _ui.value.copy(searchBusy = true, searchError = null)
+        val result = requests.io { runCatching { c.searchPaged(query, 100u, 0u, 100u, 0u, 100u, 0u) } }
+        if (_ui.value.searchQuery.trim() != query) return
+        result
+            .onSuccess { res ->
+                res.tracks.forEach { trackCache[it.id] = it }
+                _ui.value =
+                    _ui.value.copy(
+                        searchResults = res,
+                        searchBusy = false,
+                        searchError = null,
+                        searchHasMoreSongs = res.tracks.size >= 100,
+                        searchHasMoreAlbums = res.albums.size >= 100,
+                        searchHasMoreArtists = res.artists.size >= 100,
+                    )
+            }
+            .onFailure { err ->
+                _ui.value =
+                    _ui.value.copy(
+                        searchBusy = false,
+                        searchError = err.message ?: "Search failed. Check your connection.",
+                    )
+            }
+    }
+
+    fun loadMoreSearch(filter: SearchFilter) {
+        val c = client ?: return
+        val current = _ui.value.searchResults ?: return
+        val q = _ui.value.searchQuery.trim()
+        if (q.isEmpty() || _ui.value.searchLoadingMore) return
+        val sc = if (filter == SearchFilter.Songs) 100u else 0u
+        val so = if (filter == SearchFilter.Songs) current.tracks.size.toUInt() else 0u
+        val ac = if (filter == SearchFilter.Albums) 100u else 0u
+        val ao = if (filter == SearchFilter.Albums) current.albums.size.toUInt() else 0u
+        val rc = if (filter == SearchFilter.Artists) 100u else 0u
+        val ro = if (filter == SearchFilter.Artists) current.artists.size.toUInt() else 0u
+        if (sc == 0u && ac == 0u && rc == 0u) return
+        _ui.value = _ui.value.copy(searchLoadingMore = true)
+        requests.scope.launch {
+            val result = requests.io { runCatching { c.searchPaged(q, sc, so, ac, ao, rc, ro) } }
+            result
+                .onSuccess { page ->
+                    if (_ui.value.searchQuery.trim() != q) return@onSuccess
+                    page.tracks.forEach { trackCache[it.id] = it }
+                    val merged =
+                        FfiSearchResults(
+                            tracks = (current.tracks + page.tracks).distinctBy { it.id },
+                            albums = (current.albums + page.albums).distinctBy { it.id },
+                            artists = (current.artists + page.artists).distinctBy { it.id },
+                            playlists = current.playlists,
+                        )
+                    _ui.value =
+                        _ui.value.copy(
+                            searchResults = merged,
+                            searchLoadingMore = false,
+                            searchHasMoreSongs =
+                                if (filter == SearchFilter.Songs) page.tracks.size >= 100
+                                else _ui.value.searchHasMoreSongs,
+                            searchHasMoreAlbums =
+                                if (filter == SearchFilter.Albums) page.albums.size >= 100
+                                else _ui.value.searchHasMoreAlbums,
+                            searchHasMoreArtists =
+                                if (filter == SearchFilter.Artists) page.artists.size >= 100
+                                else _ui.value.searchHasMoreArtists,
+                        )
+                }
+                .onFailure { err ->
+                    _ui.value = _ui.value.copy(searchLoadingMore = false)
+                    toast(err.message ?: "Could not load more results", true)
+                }
+        }
     }
 
     fun openAlbum(album: FfiAlbum) {
@@ -1337,30 +1456,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
     }
 
     fun downloadTrack(track: FfiTrack) {
-        val c = client ?: run {
-            toast("Connect to a server first", true)
-            return
-        }
-        if (track.id in _ui.value.downloadedIds || track.id in _ui.value.downloadingIds) return
-        _ui.value = _ui.value.copy(downloadingIds = _ui.value.downloadingIds + track.id)
-        toast("Downloading \"${track.title}\"…", false)
-        requests.scope.launch {
-            val result = requests.io {
-                runCatching {
-                    val url = c.downloadUrl(track.id)
-                    downloadStore.download(track, url).getOrThrow()
-                }
-            }
-            _ui.value = _ui.value.copy(downloadingIds = _ui.value.downloadingIds - track.id)
-            result
-                .onSuccess {
-                    refreshDownloadsState()
-                    toast("Downloaded \"${track.title}\"", false)
-                }
-                .onFailure { err ->
-                    toast(err.message ?: "Download failed", true)
-                }
-        }
+        downloadTracks(listOf(track), track.title)
     }
 
     fun downloadTracks(tracks: List<FfiTrack>, label: String) {
@@ -1368,35 +1464,143 @@ class MuscxViewModel(context: Context) : ViewModel() {
             toast("Connect to a server first", true)
             return
         }
-        val pending = tracks.filter { it.id !in _ui.value.downloadedIds && it.id !in _ui.value.downloadingIds }
+        val pending =
+            tracks.filter {
+                it.id !in _ui.value.downloadedIds &&
+                    _ui.value.downloadTasks[it.id]?.status !in
+                        listOf(DownloadStatus.Queued, DownloadStatus.Downloading)
+            }
         if (pending.isEmpty()) {
             toast("$label is already downloaded", false)
             return
         }
-        _ui.value = _ui.value.copy(downloadingIds = _ui.value.downloadingIds + pending.map { it.id })
-        toast("Downloading ${pending.size} tracks…", false)
+        val queuedMap = pending.associate { it.id to DownloadTask(it, DownloadStatus.Queued) }
+        _ui.value =
+            _ui.value.copy(
+                downloadingIds = _ui.value.downloadingIds + pending.map { it.id },
+                downloadTasks = _ui.value.downloadTasks + queuedMap,
+            )
+        toast(
+            if (pending.size == 1) "Downloading \"${pending.first().title}\"…"
+            else "Queued ${pending.size} tracks for download",
+            false,
+        )
         requests.scope.launch {
             var ok = 0
             var failed = 0
-            requests.io {
-                pending.forEach { tr ->
-                    val res = runCatching {
-                        val url = c.downloadUrl(tr.id)
-                        downloadStore.download(tr, url).getOrThrow()
-                    }
-                    if (res.isSuccess) ok++ else failed++
+            for (tr in pending) {
+                if (cancelledDownloads.remove(tr.id)) {
+                    removeTaskState(tr.id)
+                    continue
                 }
+                updateDownloadTask(
+                    tr.id,
+                    DownloadTask(tr, DownloadStatus.Downloading, 0L, tr.size.toLong().takeIf { it > 0L } ?: -1L),
+                )
+                val res = requests.io {
+                    runCatching {
+                        val url = c.downloadUrl(tr.id)
+                        downloadStore
+                            .download(
+                                track = tr,
+                                url = url,
+                                onCall = { call -> activeDownloadCalls[tr.id] = call },
+                                isCancelled = { tr.id in cancelledDownloads },
+                                onProgress = { read, total ->
+                                    scope.launch {
+                                        val existing = _ui.value.downloadTasks[tr.id] ?: return@launch
+                                        if (existing.status == DownloadStatus.Downloading) {
+                                            updateDownloadTask(
+                                                tr.id,
+                                                existing.copy(bytesRead = read, totalBytes = total),
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                            .getOrThrow()
+                    }
+                }
+                activeDownloadCalls.remove(tr.id)
+                if (cancelledDownloads.remove(tr.id)) {
+                    removeTaskState(tr.id)
+                    continue
+                }
+                res
+                    .onSuccess {
+                        ok++
+                        removeTaskState(tr.id)
+                        refreshDownloadsState()
+                    }
+                    .onFailure { err ->
+                        failed++
+                        updateDownloadTask(
+                            tr.id,
+                            DownloadTask(
+                                track = tr,
+                                status = DownloadStatus.Failed,
+                                errorMessage = err.message ?: "Download failed",
+                            ),
+                        )
+                    }
             }
-            _ui.value = _ui.value.copy(downloadingIds = _ui.value.downloadingIds - pending.map { it.id }.toSet())
-            refreshDownloadsState()
-            val msg =
-                if (failed == 0) "Downloaded $ok tracks from $label"
-                else "Downloaded $ok tracks ($failed failed)"
-            toast(msg, failed > 0 && ok == 0)
+            if (pending.size == 1 && ok == 1) {
+                toast("Downloaded \"${pending.first().title}\"", false)
+            } else if (ok > 0 || failed > 0) {
+                val msg =
+                    if (failed == 0) "Downloaded $ok tracks from $label"
+                    else "Downloaded $ok tracks ($failed failed)"
+                toast(msg, failed > 0 && ok == 0)
+            }
         }
     }
 
+    private fun updateDownloadTask(trackId: String, task: DownloadTask) {
+        _ui.value =
+            _ui.value.copy(
+                downloadTasks = _ui.value.downloadTasks + (trackId to task),
+                downloadingIds =
+                    if (task.status == DownloadStatus.Failed) _ui.value.downloadingIds - trackId
+                    else _ui.value.downloadingIds + trackId,
+            )
+    }
+
+    private fun removeTaskState(trackId: String) {
+        _ui.value =
+            _ui.value.copy(
+                downloadTasks = _ui.value.downloadTasks - trackId,
+                downloadingIds = _ui.value.downloadingIds - trackId,
+            )
+    }
+
+    fun cancelDownload(trackId: String) {
+        cancelledDownloads.add(trackId)
+        activeDownloadCalls.remove(trackId)?.cancel()
+        removeTaskState(trackId)
+    }
+
+    fun retryDownload(trackId: String) {
+        val task = _ui.value.downloadTasks[trackId] ?: return
+        removeTaskState(trackId)
+        downloadTrack(task.track)
+    }
+
+    fun retryAllFailedDownloads() {
+        val failed =
+            _ui.value.downloadTasks.values
+                .filter { it.status == DownloadStatus.Failed }
+                .map { it.track }
+        if (failed.isEmpty()) return
+        failed.forEach { removeTaskState(it.id) }
+        downloadTracks(failed, "failed downloads")
+    }
+
+    fun dismissFailedDownload(trackId: String) {
+        removeTaskState(trackId)
+    }
+
     fun removeDownload(trackId: String) {
+        cancelDownload(trackId)
         scope.launch(Dispatchers.IO) {
             downloadStore.remove(trackId)
             refreshDownloadsState()
@@ -1405,6 +1609,10 @@ class MuscxViewModel(context: Context) : ViewModel() {
     }
 
     fun clearAllDownloads() {
+        activeDownloadCalls.values.forEach { it.cancel() }
+        activeDownloadCalls.clear()
+        cancelledDownloads.clear()
+        _ui.value = _ui.value.copy(downloadTasks = emptyMap(), downloadingIds = emptySet())
         scope.launch(Dispatchers.IO) {
             downloadStore.clear()
             refreshDownloadsState()
@@ -1510,7 +1718,13 @@ class MuscxViewModel(context: Context) : ViewModel() {
     }
 
     fun clearStatus() {
-        _ui.value = _ui.value.copy(status = "", error = false)
+        _ui.value =
+            _ui.value.copy(
+                status = "",
+                error = false,
+                statusActionLabel = null,
+                statusActionId = null,
+            )
     }
 
     fun toggleShuffle() {
@@ -1529,7 +1743,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
         setRepeat(next)
     }
 
-    private fun setRepeat(mode: String) {
+    fun setRepeat(mode: String) {
         controller?.repeatMode =
             when (mode) {
                 "all" -> Player.REPEAT_MODE_ALL
@@ -1607,6 +1821,17 @@ class MuscxViewModel(context: Context) : ViewModel() {
     }
 
     fun clearQueue() {
+        val s = _ui.value
+        if (s.queue.isNotEmpty()) {
+            clearedQueueBackup =
+                QueueStore.Snapshot(
+                    tracks = s.queue,
+                    currentIndex = (s.currentIndex ?: 0).coerceIn(0, s.queue.lastIndex),
+                    positionMs = s.positionMs.coerceAtLeast(0L),
+                    shuffle = s.shuffle,
+                    repeat = s.repeat,
+                )
+        }
         cancelIncomingPlayback()
         controller?.stop()
         controller?.clearMediaItems()
@@ -1618,6 +1843,32 @@ class MuscxViewModel(context: Context) : ViewModel() {
                 positionMs = 0L,
             )
         scope.launch(Dispatchers.IO) { queueStore.clear() }
+        if (clearedQueueBackup != null) {
+            toastWithAction("Queue cleared", "Undo", "undo_clear_queue")
+        }
+    }
+
+    fun runStatusAction(actionId: String) {
+        when (actionId) {
+            "undo_clear_queue" -> {
+                val snap = clearedQueueBackup ?: return
+                clearedQueueBackup = null
+                _ui.value = _ui.value.copy(shuffle = snap.shuffle, repeat = snap.repeat)
+                loadPlayback(
+                    tracks = snap.tracks,
+                    startIndex = snap.currentIndex,
+                    positionMs = snap.positionMs,
+                    autoplay = false,
+                    claim = false,
+                )
+            }
+            "retry_playback" -> {
+                val s = _ui.value
+                val idx = s.currentIndex ?: return
+                playTracks(s.queue, idx, s.positionMs, autoplay = true)
+            }
+        }
+        clearStatus()
     }
 
     fun loadLyricsForCurrent() {
@@ -2199,7 +2450,23 @@ class MuscxViewModel(context: Context) : ViewModel() {
     }
 
     private fun toast(message: String, error: Boolean) {
-        _ui.value = _ui.value.copy(status = message, error = error)
+        _ui.value =
+            _ui.value.copy(
+                status = message,
+                error = error,
+                statusActionLabel = null,
+                statusActionId = null,
+            )
+    }
+
+    private fun toastWithAction(message: String, actionLabel: String, actionId: String) {
+        _ui.value =
+            _ui.value.copy(
+                status = message,
+                error = false,
+                statusActionLabel = actionLabel,
+                statusActionId = actionId,
+            )
     }
 
     fun dispose() {

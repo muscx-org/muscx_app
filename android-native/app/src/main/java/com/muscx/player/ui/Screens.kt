@@ -52,6 +52,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -75,6 +76,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -188,32 +193,6 @@ fun HomeScreen(
             return@Column
         }
 
-        Column(
-            Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(MuscxColors.SurfaceContainer)
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                "Made for your mood",
-                style =
-                    MaterialTheme.typography.headlineSmall.copy(
-                        fontSize = 18.sp,
-                        lineHeight = 24.sp,
-                    ),
-            )
-            Text(
-                "Rediscover something from your collection.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MuscxColors.OnSurfaceVariant,
-            )
-            PillButton(
-                "Shuffle your library",
-                onClick = { vm.shuffleLibrary() },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
         val cardWidth = ((LocalConfiguration.current.screenWidthDp - 52) / 2f).coerceAtMost(220f).dp
         val quickAlbums = ui.recentAlbums.take(4)
         if (quickAlbums.isNotEmpty()) {
@@ -240,10 +219,44 @@ fun HomeScreen(
             }
         }
 
+        // Compact shuffle action instead of a tall hero card above listening continuity.
+        Row(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(MuscxRadius.Md))
+                    .background(MuscxColors.SurfaceContainer)
+                    .clickable { vm.shuffleLibrary() }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_shuffle),
+                contentDescription = null,
+                tint = MuscxColors.Tertiary,
+                modifier = Modifier.size(20.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Shuffle your library", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "Rediscover something from your collection",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            Icon(
+                painter = painterResource(R.drawable.ic_play),
+                contentDescription = "Play shuffled",
+                tint = MuscxColors.OnSurface,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
         val addedAlbums = ui.albums.take(8)
         if (addedAlbums.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SectionHeader("Recently added", "See all") { vm.setTab(AppTab.Library) }
+                SectionHeader("Recently added", "See all") {
+                    vm.openCollection(com.muscx.player.LibraryKind.Albums)
+                }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(addedAlbums, key = { it.id }) { album ->
                         AlbumRailCard(
@@ -336,18 +349,23 @@ fun SearchScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        // Stitch filter pills: All / Artists / Albums / Songs / Playlists
+        // Filter pills with explicit selection semantics and >= 48dp touch height.
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(SearchFilter.entries) { filter ->
                 val active = ui.searchFilter == filter
                 Box(
                     modifier =
-                        Modifier.height(40.dp)
+                        Modifier.minimumInteractiveComponentSize()
+                            .height(40.dp)
                             .clip(RoundedCornerShape(MuscxRadius.Pill))
                             .background(
                                 if (active) MuscxColors.PrimaryContainer
                                 else MuscxColors.SurfaceContainer
                             )
+                            .semantics {
+                                selected = active
+                                role = Role.Tab
+                            }
                             .clickable { vm.setSearchFilter(filter) }
                             .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
@@ -379,6 +397,21 @@ fun SearchScreen(
                     color = MuscxColors.OnSurfaceVariant,
                 )
             }
+        } else if (ui.searchError != null && results == null) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    ui.searchError,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MuscxColors.Error,
+                    textAlign = TextAlign.Center,
+                )
+                SpacerH(12.dp)
+                PillButton(text = "Retry", primary = true, onClick = { vm.retrySearch() })
+            }
         } else if (ui.searchBusy && results == null) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("Searching…", color = MuscxColors.OnSurfaceVariant)
@@ -388,10 +421,72 @@ fun SearchScreen(
             val showAlbums = ui.searchFilter in listOf(SearchFilter.All, SearchFilter.Albums)
             val showSongs = ui.searchFilter in listOf(SearchFilter.All, SearchFilter.Songs)
             val showPlaylists = ui.searchFilter in listOf(SearchFilter.All, SearchFilter.Playlists)
+            val noMatches =
+                (!showArtists || results.artists.isEmpty()) &&
+                    (!showAlbums || results.albums.isEmpty()) &&
+                    (!showSongs || results.tracks.isEmpty()) &&
+                    (!showPlaylists || matchingPlaylists.isEmpty())
 
-            LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (noMatches && !ui.searchBusy) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        "No results for \"${ui.searchQuery.trim()}\"",
+                        style = MaterialTheme.typography.titleSmall,
+                        textAlign = TextAlign.Center,
+                    )
+                    SpacerH(6.dp)
+                    Text(
+                        "Try a different spelling or switch the category filter above.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MuscxColors.OnSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+            LazyColumn(
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 188.dp),
+            ) {
+                if (ui.searchError != null) {
+                    item {
+                        Row(
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(MuscxRadius.Md))
+                                    .background(Color(0xFF471B16))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                ui.searchError,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MuscxColors.Error,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { vm.retrySearch() }) {
+                                Text("Retry", color = MuscxColors.OnSurface)
+                            }
+                        }
+                    }
+                }
                 if (showArtists && results.artists.isNotEmpty()) {
-                    item { SectionHeader("Artists") }
+                    item {
+                        val suffix = if (ui.searchHasMoreArtists) "+" else ""
+                        SectionHeader(
+                            "Artists (${results.artists.size}$suffix)",
+                            actionLabel =
+                                if (ui.searchFilter == SearchFilter.All && results.artists.size > 3)
+                                    "See all"
+                                else null,
+                            onAction = { vm.setSearchFilter(SearchFilter.Artists) },
+                        )
+                    }
                     items(
                         if (ui.searchFilter == SearchFilter.All) results.artists.take(3)
                         else results.artists,
@@ -440,7 +535,15 @@ fun SearchScreen(
                 if (showAlbums && results.albums.isNotEmpty()) {
                     item {
                         SpacerH(4.dp)
-                        SectionHeader("Albums")
+                        val suffix = if (ui.searchHasMoreAlbums) "+" else ""
+                        SectionHeader(
+                            "Albums (${results.albums.size}$suffix)",
+                            actionLabel =
+                                if (ui.searchFilter == SearchFilter.All && results.albums.size > 4)
+                                    "See all"
+                                else null,
+                            onAction = { vm.setSearchFilter(SearchFilter.Albums) },
+                        )
                     }
                     items(
                         if (ui.searchFilter == SearchFilter.All) results.albums.take(4)
@@ -490,7 +593,15 @@ fun SearchScreen(
                 if (showSongs && results.tracks.isNotEmpty()) {
                     item {
                         SpacerH(4.dp)
-                        SectionHeader("Songs")
+                        val suffix = if (ui.searchHasMoreSongs) "+" else ""
+                        SectionHeader(
+                            "Songs (${results.tracks.size}$suffix)",
+                            actionLabel =
+                                if (ui.searchFilter == SearchFilter.All && results.tracks.size > 10)
+                                    "See all"
+                                else null,
+                            onAction = { vm.setSearchFilter(SearchFilter.Songs) },
+                        )
                     }
                     val list =
                         if (ui.searchFilter == SearchFilter.All) results.tracks.take(10)
@@ -509,7 +620,7 @@ fun SearchScreen(
                 if (showPlaylists && matchingPlaylists.isNotEmpty()) {
                     item {
                         SpacerH(4.dp)
-                        SectionHeader("Playlists")
+                        SectionHeader("Playlists (${matchingPlaylists.size})")
                     }
                     items(matchingPlaylists, key = { "pl-${it.id}" }) { playlist ->
                         Row(
@@ -550,6 +661,26 @@ fun SearchScreen(
                         }
                     }
                 }
+                val canLoadMore =
+                    (ui.searchFilter == SearchFilter.Songs && ui.searchHasMoreSongs) ||
+                        (ui.searchFilter == SearchFilter.Albums && ui.searchHasMoreAlbums) ||
+                        (ui.searchFilter == SearchFilter.Artists && ui.searchHasMoreArtists)
+                if (canLoadMore) {
+                    item {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PillButton(
+                                text = if (ui.searchLoadingMore) "Loading…" else "Load more",
+                                onClick = {
+                                    if (!ui.searchLoadingMore) vm.loadMoreSearch(ui.searchFilter)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
             }
         }
     }
@@ -2324,6 +2455,7 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
     val posSeconds = (ui.positionMs / 1000f).coerceIn(0f, maxSeconds)
     val remaining = (maxSeconds - posSeconds).toLong().coerceAtLeast(0L)
     val badge = qualityBadgeText(current)
+    var showTrackMenu by remember { mutableStateOf(false) }
 
     Column(
         modifier =
@@ -2363,8 +2495,8 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
             }
             CircleIconButton(
                 iconRes = R.drawable.ic_more_vert,
-                contentDescription = "More",
-                onClick = { vm.openOverlay(AppTab.Queue) },
+                contentDescription = "Track options",
+                onClick = { if (current != null) showTrackMenu = true },
                 outlined = false,
             )
         }
@@ -2527,7 +2659,7 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                     )
                 }
 
-                // Bottom action strip: Lyrics / Cast (Devices) / Queue
+                // Bottom action strip: Lyrics / Devices / Queue with >= 48dp touch targets
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -2536,11 +2668,12 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier =
-                            Modifier.clickable {
+                            Modifier.minimumInteractiveComponentSize()
+                                .clickable {
                                     vm.loadLyricsForCurrent()
                                     vm.openOverlay(AppTab.Lyrics)
                                 }
-                                .padding(8.dp),
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_lyrics),
@@ -2553,7 +2686,9 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier =
-                            Modifier.clickable { vm.openOverlay(AppTab.Connect) }.padding(8.dp),
+                            Modifier.minimumInteractiveComponentSize()
+                                .clickable { vm.openDevicesSheet() }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_cast),
@@ -2569,7 +2704,9 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier =
-                            Modifier.clickable { vm.openOverlay(AppTab.Queue) }.padding(8.dp),
+                            Modifier.minimumInteractiveComponentSize()
+                                .clickable { vm.openOverlay(AppTab.Queue) }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_queue_music),
@@ -2589,6 +2726,17 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                 Text("Nothing playing yet", color = MuscxColors.OnSurfaceVariant)
             }
         }
+    }
+
+    if (showTrackMenu && current != null) {
+        TrackOptionsSheet(
+            vm = vm,
+            ui = ui,
+            track = current,
+            playlistId = null,
+            playlistIndex = null,
+            onDismiss = { showTrackMenu = false },
+        )
     }
 }
 
@@ -2741,17 +2889,28 @@ fun LyricsScreen(vm: MuscxViewModel, ui: PlayerUiState) {
     }
 }
 
-/** Dedicated Queue view modeled after Stitch `queue.html`. */
+/** Dedicated Queue view showing Now Playing separately from upcoming tracks. */
 @Composable
 fun QueueScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiState) {
     val current = ui.currentTrack
-    val totalQueueSecs = ui.queue.sumOf { it.duration.toLong() }
+    val currentIdx = ui.currentIndex ?: -1
+    val upcoming =
+        remember(ui.queue, currentIdx) {
+            if (currentIdx in ui.queue.indices) {
+                ui.queue.mapIndexed { idx, track -> idx to track }.drop(currentIdx + 1)
+            } else {
+                ui.queue.mapIndexed { idx, track -> idx to track }
+            }
+        }
+    val upcomingSecs = upcoming.sumOf { it.second.duration.toLong() }
+    var confirmClear by remember { mutableStateOf(false) }
 
     Column(
         modifier =
             Modifier.fillMaxSize()
                 .background(MuscxColors.Background)
-                .padding(horizontal = 20.dp, vertical = 20.dp),
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(
@@ -2761,35 +2920,42 @@ fun QueueScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiState) 
         ) {
             CircleIconButton(
                 iconRes = R.drawable.ic_expand_more,
-                contentDescription = "Close",
+                contentDescription = "Close queue",
                 onClick = { vm.navigateBack() },
                 outlined = false,
             )
             Text("Queue", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 CircleIconButton(
                     iconRes = R.drawable.ic_save,
-                    contentDescription = "Save",
+                    contentDescription = "Save queue to server",
                     onClick = { vm.saveRemoteQueue() },
                     outlined = true,
-                    size = 38.dp,
+                    size = 40.dp,
                     iconSize = 18.dp,
                 )
                 CircleIconButton(
                     iconRes = R.drawable.ic_delete,
                     contentDescription = "Clear queue",
-                    onClick = { vm.clearQueue() },
+                    onClick = { if (ui.queue.isNotEmpty()) confirmClear = true },
                     outlined = true,
-                    size = 38.dp,
+                    size = 40.dp,
                     iconSize = 18.dp,
                 )
             }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillButton(text = "Save", onClick = { vm.saveRemoteQueue() })
-            PillButton(text = "Resume", onClick = { vm.loadRemoteQueue() })
-            PillButton(text = "Clear queue", onClick = { vm.clearQueue() })
+            PillButton(
+                text = "Restore server queue",
+                iconRes = R.drawable.ic_save,
+                onClick = { vm.loadRemoteQueue() },
+            )
+            PillButton(
+                text = "Devices",
+                iconRes = R.drawable.ic_cast,
+                onClick = { vm.openDevicesSheet() },
+            )
         }
 
         if (current != null) {
@@ -2804,7 +2970,7 @@ fun QueueScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiState) 
                         .clip(RoundedCornerShape(MuscxRadius.Md))
                         .background(MuscxColors.SurfaceContainerHigh)
                         .clickable { vm.openOverlay(AppTab.NowPlaying) }
-                        .padding(12.dp),
+                        .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -2830,101 +2996,116 @@ fun QueueScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiState) 
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Icon(
-                    painter =
-                        painterResource(
-                            if (ui.playing) R.drawable.ic_pause else R.drawable.ic_play
-                        ),
-                    contentDescription = null,
-                    tint = MuscxColors.OnSurface,
-                    modifier = Modifier.size(22.dp).clickable { vm.togglePlay() },
+                CircleIconButton(
+                    iconRes = if (ui.playing) R.drawable.ic_pause else R.drawable.ic_play,
+                    contentDescription = if (ui.playing) "Pause ${current.title}" else "Play ${current.title}",
+                    onClick = { vm.togglePlay() },
+                    outlined = false,
+                    size = 48.dp,
+                    iconSize = 24.dp,
                 )
-            }
-        }
-
-        if (connect.connected && connect.devices.isNotEmpty()) {
-            Column(
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(MuscxRadius.Lg))
-                        .background(MuscxColors.SurfaceContainer)
-                        .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("Hand off to device", style = MaterialTheme.typography.labelLarge)
-                connect.devices.forEach { device ->
-                    PillButton(
-                        text = "Play on ${device.name}",
-                        iconRes = R.drawable.ic_cast,
-                        onClick = { vm.handoffTo(device.deviceId, device.name) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
             }
         }
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(
-                "Next in queue · ${songsLabel(ui.queue.size)}",
+                "Up next · ${songsLabel(upcoming.size)}",
                 style = MaterialTheme.typography.labelLarge,
             )
             Text(
-                formatDuration(totalQueueSecs),
+                formatDuration(upcomingSecs),
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
             )
         }
 
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            itemsIndexed(ui.queue) { index, track ->
-                Row(
-                    modifier =
-                        Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(MuscxRadius.Md))
-                            .background(
-                                if (index == ui.currentIndex) MuscxColors.SurfaceContainerHigh
-                                else Color.Transparent
+        if (upcoming.isEmpty()) {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (current == null) "Your queue is empty." else "No more tracks queued.",
+                    color = MuscxColors.OnSurfaceVariant,
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(bottom = 32.dp),
+            ) {
+                items(upcoming, key = { (idx, tr) -> "up-$idx-${tr.id}" }) { (index, track) ->
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(MuscxRadius.Md))
+                                .clickable { vm.playTracks(ui.queue, index, 0L, autoplay = true) }
+                                .padding(start = 10.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        CoverArt(
+                            vm = vm,
+                            coverId = track.coverArt,
+                            title = track.album,
+                            size = 44.dp,
+                            cornerRadius = 6.dp,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                track.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            .clickable { vm.playTracks(ui.queue, index, 0L, autoplay = true) }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    CoverArt(
-                        vm = vm,
-                        coverId = track.coverArt,
-                        title = track.album,
-                        size = 44.dp,
-                        cornerRadius = 6.dp,
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            track.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight =
-                                if (index == ui.currentIndex) FontWeight.Bold
-                                else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            track.artist,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                            Text(
+                                track.artist,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Box(
+                            modifier =
+                                Modifier.size(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable { vm.removeFromQueue(index) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_close),
+                                contentDescription = "Remove ${track.title} from queue",
+                                tint = MuscxColors.OnSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = "Remove",
-                        tint = MuscxColors.OnSurfaceVariant,
-                        modifier = Modifier.size(18.dp).clickable { vm.removeFromQueue(index) },
-                    )
                 }
             }
         }
+    }
+
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            containerColor = MuscxColors.SurfaceContainerHigh,
+            title = { Text("Clear queue?") },
+            text = { Text("Remove all ${songsLabel(ui.queue.size)} from your current queue? You can undo right after.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClear = false
+                        vm.clearQueue()
+                    }
+                ) {
+                    Text("Clear", color = MuscxColors.Error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text("Cancel") }
+            },
+        )
     }
 }
 
@@ -3084,7 +3265,7 @@ fun ConnectScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiState
         }
 
         Text(
-            "Live handoff relay",
+            "Playback devices",
             style = MaterialTheme.typography.labelLarge,
             color = MuscxColors.OnSurfaceVariant,
         )
@@ -3097,51 +3278,23 @@ fun ConnectScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiState
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                connect.status,
+                if (connect.connected) "Connected · ${connect.devices.size} other device(s)"
+                else "Not connected to handoff",
                 style = MaterialTheme.typography.labelMedium,
                 color =
                     if (connect.connected) MuscxColors.Tertiary else MuscxColors.OnSurfaceVariant,
             )
-            OutlinedTextField(
-                value = ui.relayUrl,
-                onValueChange = { vm.setRelayUrl(it) },
-                label = { Text("Relay WebSocket URL") },
-                singleLine = true,
+            PillButton(
+                text = "Open Devices picker",
+                iconRes = R.drawable.ic_cast,
+                onClick = { vm.openDevicesSheet() },
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillButton(
-                    text = if (connect.connected) "Reconnect" else "Connect relay",
-                    primary = true,
-                    onClick = { vm.connectBridge.connect(ui.relayUrl) },
-                )
-                if (connect.connected) {
-                    PillButton(text = "Disconnect", onClick = { vm.connectBridge.disconnect() })
-                }
-            }
-            if (connect.devices.isNotEmpty()) {
-                Text("Available devices", style = MaterialTheme.typography.labelLarge)
-                connect.devices.forEach { device ->
-                    Box(
-                        modifier =
-                            Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(MuscxRadius.Md))
-                                .background(MuscxColors.SurfaceContainerHigh)
-                                .border(
-                                    0.5.dp,
-                                    MuscxColors.OutlineVariant.copy(alpha = 0.45f),
-                                    RoundedCornerShape(MuscxRadius.Md),
-                                )
-                                .clickable { vm.handoffTo(device.deviceId, device.name) }
-                                .padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Text(
-                            "Play on ${device.name} (${device.platform})",
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
-            }
+            Text(
+                "Configure the relay server under Settings → Advanced.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MuscxColors.OnSurfaceVariant,
+            )
         }
 
         Text(
@@ -3161,6 +3314,153 @@ fun ConnectScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiState
             Text("Your music, in its original form.", style = MaterialTheme.typography.labelMedium)
         }
         SpacerH(12.dp)
+    }
+}
+
+/** Dedicated Spotify Connect–style playback device picker sheet. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DevicesSheet(
+    vm: MuscxViewModel,
+    ui: PlayerUiState,
+    connect: ConnectUiState,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val thisDeviceName = android.os.Build.MODEL?.ifBlank { "This device" } ?: "This device"
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color(0xFF141414),
+        contentColor = MuscxColors.OnSurface,
+        dragHandle = null,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Devices", style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    if (connect.connected) "Online" else "Offline",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (connect.connected) MuscxColors.Tertiary else MuscxColors.OnSurfaceVariant,
+                )
+            }
+
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(MuscxRadius.Md))
+                        .background(MuscxColors.SurfaceContainerHigh)
+                        .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_cast),
+                    contentDescription = null,
+                    tint = MuscxColors.Tertiary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(thisDeviceName, style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        if (ui.playing) "Playing on this device" else "Ready on this device",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MuscxColors.Tertiary,
+                    )
+                }
+            }
+
+            if (connect.connected && connect.devices.isNotEmpty()) {
+                Text(
+                    "Switch playback to",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MuscxColors.OnSurfaceVariant,
+                )
+                connect.devices.forEach { device ->
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(MuscxRadius.Md))
+                                .background(MuscxColors.SurfaceContainer)
+                                .clickable {
+                                    onDismiss()
+                                    vm.handoffTo(device.deviceId, device.name)
+                                }
+                                .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_swap_horiz),
+                            contentDescription = null,
+                            tint = MuscxColors.OnSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(device.name, style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                device.platform.name.lowercase().replaceFirstChar { it.uppercase() },
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_right),
+                            contentDescription = null,
+                            tint = MuscxColors.OnSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(MuscxRadius.Md))
+                            .background(MuscxColors.SurfaceContainer)
+                            .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        if (connect.connected) "No other devices found"
+                        else "Handoff is not connected",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Text(
+                        if (connect.connected)
+                            "Open muscx on another device signed into the same room to move playback seamlessly."
+                        else
+                            "Connect your handoff relay in Settings → Advanced to discover other devices.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MuscxColors.OnSurfaceVariant,
+                    )
+                    if (!connect.connected) {
+                        SpacerH(4.dp)
+                        PillButton(
+                            text = "Reconnect",
+                            primary = true,
+                            onClick = { vm.connectBridge.connect(ui.relayUrl) },
+                        )
+                    }
+                }
+            }
+
+            TextButton(
+                onClick = {
+                    onDismiss()
+                    vm.openOverlay(AppTab.Settings)
+                },
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Text("Advanced settings", color = MuscxColors.OnSurfaceVariant)
+            }
+        }
     }
 }
 

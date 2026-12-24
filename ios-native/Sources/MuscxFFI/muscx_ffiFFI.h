@@ -363,6 +363,11 @@ void uniffi_muscx_ffi_fn_method_muscxclient_scrobble(uint64_t ptr, RustBuffer id
 RustBuffer uniffi_muscx_ffi_fn_method_muscxclient_search(uint64_t ptr, RustBuffer query, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MUSCX_FFI_FN_METHOD_MUSCXCLIENT_SEARCH_PAGED
+#define UNIFFI_FFIDEF_UNIFFI_MUSCX_FFI_FN_METHOD_MUSCXCLIENT_SEARCH_PAGED
+RustBuffer uniffi_muscx_ffi_fn_method_muscxclient_search_paged(uint64_t ptr, RustBuffer query, uint32_t song_count, uint32_t song_offset, uint32_t album_count, uint32_t album_offset, uint32_t artist_count, uint32_t artist_offset, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MUSCX_FFI_FN_METHOD_MUSCXCLIENT_SET_FAVORITE
 #define UNIFFI_FFIDEF_UNIFFI_MUSCX_FFI_FN_METHOD_MUSCXCLIENT_SET_FAVORITE
 void uniffi_muscx_ffi_fn_method_muscxclient_set_favorite(uint64_t ptr, RustBuffer id, int8_t starred, RustBuffer kind, RustCallStatus *_Nonnull out_status
@@ -887,6 +892,12 @@ uint16_t uniffi_muscx_ffi_checksum_method_muscxclient_scrobble(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MUSCX_FFI_CHECKSUM_METHOD_MUSCXCLIENT_SEARCH
 #define UNIFFI_FFIDEF_UNIFFI_MUSCX_FFI_CHECKSUM_METHOD_MUSCXCLIENT_SEARCH
 uint16_t uniffi_muscx_ffi_checksum_method_muscxclient_search(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MUSCX_FFI_CHECKSUM_METHOD_MUSCXCLIENT_SEARCH_PAGED
+#define UNIFFI_FFIDEF_UNIFFI_MUSCX_FFI_CHECKSUM_METHOD_MUSCXCLIENT_SEARCH_PAGED
+uint16_t uniffi_muscx_ffi_checksum_method_muscxclient_search_paged(void
     
 );
 #endif

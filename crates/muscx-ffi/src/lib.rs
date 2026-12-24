@@ -484,6 +484,31 @@ impl MuscxClient {
         Ok(self.server.search(&query)?.into())
     }
 
+    #[allow(clippy::too_many_arguments)]
+    pub fn search_paged(
+        &self,
+        query: String,
+        song_count: u32,
+        song_offset: u32,
+        album_count: u32,
+        album_offset: u32,
+        artist_count: u32,
+        artist_offset: u32,
+    ) -> Result<FfiSearchResults, MuscxCoreError> {
+        Ok(self
+            .server
+            .search_paged(
+                &query,
+                song_count,
+                song_offset,
+                album_count,
+                album_offset,
+                artist_count,
+                artist_offset,
+            )?
+            .into())
+    }
+
     pub fn starred(&self) -> Result<FfiSearchResults, MuscxCoreError> {
         Ok(self.server.starred()?.into())
     }

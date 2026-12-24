@@ -665,6 +665,8 @@ public protocol MuscxClientProtocol: AnyObject, Sendable {
     
     func search(query: String) throws  -> FfiSearchResults
     
+    func searchPaged(query: String, songCount: UInt32, songOffset: UInt32, albumCount: UInt32, albumOffset: UInt32, artistCount: UInt32, artistOffset: UInt32) throws  -> FfiSearchResults
+    
     func setFavorite(id: String, starred: Bool, kind: FfiFavoriteKind) throws 
     
     func setRating(id: String, rating: UInt8) throws 
@@ -959,6 +961,22 @@ open func search(query: String)throws  -> FfiSearchResults  {
     uniffi_muscx_ffi_fn_method_muscxclient_search(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(query),uniffiCallStatus
+    )
+})
+}
+    
+open func searchPaged(query: String, songCount: UInt32, songOffset: UInt32, albumCount: UInt32, albumOffset: UInt32, artistCount: UInt32, artistOffset: UInt32)throws  -> FfiSearchResults  {
+    return try  FfiConverterTypeFfiSearchResults_lift(try rustCallWithError(FfiConverterTypeMuscxCoreError_lift) {
+        uniffiCallStatus in
+    uniffi_muscx_ffi_fn_method_muscxclient_search_paged(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(query),
+        FfiConverterUInt32.lower(songCount),
+        FfiConverterUInt32.lower(songOffset),
+        FfiConverterUInt32.lower(albumCount),
+        FfiConverterUInt32.lower(albumOffset),
+        FfiConverterUInt32.lower(artistCount),
+        FfiConverterUInt32.lower(artistOffset),uniffiCallStatus
     )
 })
 }
@@ -3346,6 +3364,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muscx_ffi_checksum_method_muscxclient_search() != 32447) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_muscx_ffi_checksum_method_muscxclient_search_paged() != 34785) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_muscx_ffi_checksum_method_muscxclient_set_favorite() != 5131) {

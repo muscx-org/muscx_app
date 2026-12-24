@@ -4,7 +4,9 @@ import android.content.Context
 import android.net.Uri
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -55,19 +57,51 @@ class DownloadStore(context: Context) {
         }
     }
 
-    fun download(track: FfiTrack, url: String): Result<Unit> = runCatching {
+    fun download(
+        track: FfiTrack,
+        url: String,
+        onCall: (Call) -> Unit = {},
+        isCancelled: () -> Boolean = { false },
+        onProgress: (bytesRead: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    ): Result<Unit> = runCatching {
         if (!dir.exists()) dir.mkdirs()
         val dest = fileFor(track.id)
         val tmp = File(dir, "${dest.name}.tmp")
         val request = Request.Builder().url(url).build()
-        http.newCall(request).execute().use { response ->
+        val call = http.newCall(request)
+        onCall(call)
+        call.execute().use { response ->
             if (!response.isSuccessful) {
                 error("Server returned HTTP ${response.code}")
             }
             val body = response.body ?: error("Empty download response")
+            val total = body.contentLength().coerceAtLeast(-1L)
+            var readTotal = 0L
+            var lastReportMs = 0L
+            val buf = ByteArray(16 * 1024)
             body.byteStream().use { input ->
-                tmp.outputStream().use { output -> input.copyTo(output) }
+                tmp.outputStream().use { output ->
+                    while (true) {
+                        if (isCancelled()) {
+                            tmp.delete()
+                            throw CancellationException("Download cancelled")
+                        }
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        output.write(buf, 0, n)
+                        readTotal += n
+                        val now = System.currentTimeMillis()
+                        if (now - lastReportMs >= 150L || (total > 0L && readTotal >= total)) {
+                            lastReportMs = now
+                            onProgress(readTotal, total)
+                        }
+                    }
+                }
             }
+        }
+        if (isCancelled()) {
+            tmp.delete()
+            throw CancellationException("Download cancelled")
         }
         if (tmp.length() == 0L) {
             tmp.delete()
