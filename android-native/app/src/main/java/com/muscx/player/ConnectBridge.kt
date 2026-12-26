@@ -131,6 +131,7 @@ class ConnectBridge(private val onEvent: (FfiConnectEvent) -> Unit) {
 
     private fun closed(id: Long) {
         if (id != connection) return
+        val wasConnected = _state.value.connected
         socket = null
         runCatching { core.disconnected() }
         if (wantsConnected && !targetUrl.isNullOrBlank()) {
@@ -149,7 +150,9 @@ class ConnectBridge(private val onEvent: (FfiConnectEvent) -> Unit) {
         } else {
             _state.value = ConnectUiState(status = "Relay disconnected")
         }
-        onEvent(FfiConnectEvent.Error("Relay disconnected. Pending handoffs remain paused."))
+        if (wasConnected) {
+            onEvent(FfiConnectEvent.Error("Relay disconnected. Pending handoffs remain paused."))
+        }
     }
 
     fun disconnect(notify: Boolean = true) {

@@ -2484,12 +2484,11 @@ class MuscxViewModel(context: Context) : ViewModel() {
                                 bitRate = 0u,
                                 bitDepth = 0u,
                                 samplingRate = 0u,
-                                channelCount = 0u,
                                 track = 0u,
                                 discNumber = 0u,
-                                year = 0u,
-                                genre = "",
                                 starred = "",
+                                artists = emptyList(),
+                                userRating = 0u,
                             )
                     }
                 val adoptedIndex =
