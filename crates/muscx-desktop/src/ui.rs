@@ -2905,6 +2905,7 @@ impl Muscx {
         };
         let play = tracks.clone();
         let queued = tracks.clone();
+        let shuffle_all = tracks.clone();
         let collection_key = format!("{}:{id}", if playlist { "playlist" } else { "album" });
         let saved = self.saved_collections.contains(&collection_key);
         let header_credits = self
@@ -2965,7 +2966,13 @@ impl Muscx {
                 .child(div().absolute().top_0().left_0().w_full().h(px(180.)).bg(self.cover_gradient(&gradient_art)))
                 .child(row().gap_4().flex_wrap()
                     .child(self.collection_play_button("play-detail", play, 56., cx))
-                    .child(self.detail_action("detail-shuffle", "shuffle", self.shuffle, cx, |s, _, _| s.shuffle = !s.shuffle).size(px(40.)))
+                    .child(self.detail_action("detail-shuffle", "shuffle", self.shuffle, cx, move |s, _, _| {
+                        if !shuffle_all.is_empty() {
+                            s.play_shuffled(shuffle_all.clone());
+                        } else {
+                            s.toggle_shuffle();
+                        }
+                    }).size(px(40.)))
                     .child(self.detail_action("detail-save", if saved { "circle-check" } else { "circle-plus" }, saved, cx, move |s, _, _| {
                         if !s.saved_collections.remove(&collection_key) { s.saved_collections.insert(collection_key.clone()); }
                     }).size(px(40.)))
@@ -4126,7 +4133,7 @@ impl Muscx {
                                 "shuffle",
                                 self.shuffle,
                                 cx,
-                                |s, _, _| s.shuffle = !s.shuffle,
+                                |s, _, _| s.toggle_shuffle(),
                             ))
                             .child(
                                 self.ib("previous-player", "previous", false, cx, |s, _, _| {

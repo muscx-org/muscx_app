@@ -980,8 +980,12 @@ impl Muscx {
                 .into_iter()
                 .flat_map(|a| a.tracks.clone())
                 .collect();
-            self.shuffle = shuffle;
-            self.play_tracks(tracks, 0);
+            if shuffle {
+                self.play_shuffled(tracks);
+            } else {
+                self.shuffle = false;
+                self.play_tracks(tracks, 0);
+            }
             return;
         };
         if self.selected_artist_id.is_empty() {
@@ -1742,7 +1746,15 @@ impl Muscx {
                     self.loading_resources.remove("artist-playback");
                     if self.queue_generation == generation {
                         match result {
-                            Ok(tracks) if !tracks.is_empty() => { self.library.ingest_tracks(&tracks); self.shuffle = shuffle; self.play_tracks(tracks, 0); }
+                            Ok(tracks) if !tracks.is_empty() => {
+                                self.library.ingest_tracks(&tracks);
+                                if shuffle {
+                                    self.play_shuffled(tracks);
+                                } else {
+                                    self.shuffle = false;
+                                    self.play_tracks(tracks, 0);
+                                }
+                            }
                             Ok(_) => self.message("This artist has no playable tracks", true),
                             Err(error) => self.message(format!("Artist playback could not be prepared: {error}. Try Play again."), true),
                         }
@@ -2831,20 +2843,51 @@ impl Muscx {
             self.start_current_at(position, true);
         }
     }
+    pub fn play_shuffled(&mut self, tracks: Vec<Track>) {
+        if tracks.is_empty() {
+            return;
+        }
+        let seed = muscx_core::shuffle::random_seed();
+        let shuffled = muscx_core::shuffle::dispersed_shuffle_tracks(&tracks, seed);
+        let count = shuffled.len();
+        self.shuffle = true;
+        self.play_tracks(shuffled, 0);
+        self.message(
+            format!(
+                "Shuffled {} into queue",
+                crate::library_editor::counted(count, "song")
+            ),
+            false,
+        );
+    }
+    pub fn toggle_shuffle(&mut self) {
+        self.shuffle = !self.shuffle;
+        if self.shuffle && self.queue.tracks.len() > 2 {
+            let current_idx = self.queue.current.unwrap_or(0);
+            if let Some(current_track) = self.queue.tracks.get(current_idx).cloned() {
+                let others: Vec<Track> = self
+                    .queue
+                    .tracks
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| *i != current_idx)
+                    .map(|(_, t)| t.clone())
+                    .collect();
+                let seed = muscx_core::shuffle::random_seed();
+                let mut reordered = Vec::with_capacity(self.queue.tracks.len());
+                reordered.push(current_track);
+                reordered.extend(muscx_core::shuffle::dispersed_shuffle_tracks(&others, seed));
+                self.queue.tracks = reordered;
+                self.queue.current = Some(0);
+                self.queue_changed();
+            }
+        }
+        self.checkpoint();
+    }
     pub fn next(&mut self) {
-        if self.shuffle && self.queue.tracks.len() > 1 {
-            let i = self.queue.current.unwrap_or(0);
-            self.queue.current = Some(
-                (i + 1
-                    + (std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_nanos() as usize
-                        % self.queue.tracks.len().saturating_sub(1).max(1)))
-                    % self.queue.tracks.len(),
-            );
-            self.start_current();
-        } else if self.queue.advance(self.repeat == 1) {
+        // When shuffle is enabled, the queue itself is already ordered by dispersed shuffle,
+        // so advancing sequentially preserves balanced spacing across tracks and handoffs.
+        if self.queue.advance(self.repeat == 1) {
             self.start_current();
         } else {
             self.stop_audio();
@@ -3045,8 +3088,7 @@ impl Muscx {
                 A11yAction::Previous => self.previous(),
                 A11yAction::Next => self.next(),
                 A11yAction::ToggleShuffle => {
-                    self.shuffle = !self.shuffle;
-                    self.checkpoint();
+                    self.toggle_shuffle();
                 }
                 A11yAction::CycleRepeat => {
                     self.repeat = (self.repeat + 1) % 3;
@@ -3339,7 +3381,7 @@ impl Muscx {
             "l" => self.toggle_page(Page::Lyrics, cx),
             "p" => self.navigate(Page::Playing, cx),
             "r" => self.repeat = (self.repeat + 1) % 3,
-            "s" => self.shuffle = !self.shuffle,
+            "s" => self.toggle_shuffle(),
             _ => return,
         }
         cx.stop_propagation();

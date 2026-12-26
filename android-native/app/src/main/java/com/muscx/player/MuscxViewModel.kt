@@ -2036,9 +2036,42 @@ class MuscxViewModel(context: Context) : ViewModel() {
     }
 
     fun toggleShuffle() {
-        val enabled = !_ui.value.shuffle
-        controller?.shuffleModeEnabled = enabled
-        _ui.value = _ui.value.copy(shuffle = enabled)
+        setShuffle(!_ui.value.shuffle)
+    }
+
+    fun setShuffle(enabled: Boolean) {
+        // Keep Media3 sequential so our dispersed queue order and gapless prefetch are preserved.
+        controller?.shuffleModeEnabled = false
+        val s = _ui.value
+        if (enabled && s.queue.size > 2) {
+            val curIdx = s.currentIndex?.takeIf { it in s.queue.indices }
+            if (curIdx != null) {
+                val others = s.queue.filterIndexed { i, _ -> i != curIdx }
+                val dispersed = DispersedShuffle.shuffle(others)
+                val currentTrack = s.queue[curIdx]
+                val reordered = listOf(currentTrack) + dispersed
+                val player = controller
+                if (player != null) {
+                    val tailItems =
+                        runCatching { dispersed.map { mediaItem(it) } }.getOrDefault(emptyList())
+                    if (tailItems.size == dispersed.size) {
+                        if (curIdx + 1 < s.queue.size) {
+                            player.removeMediaItems(curIdx + 1, s.queue.size)
+                        }
+                        if (curIdx > 0) {
+                            player.removeMediaItems(0, curIdx)
+                        }
+                        player.addMediaItems(1, tailItems)
+                        _ui.value = s.copy(shuffle = true, queue = reordered, currentIndex = 0)
+                        return
+                    }
+                } else {
+                    _ui.value = s.copy(shuffle = true, queue = reordered, currentIndex = 0)
+                    return
+                }
+            }
+        }
+        _ui.value = s.copy(shuffle = enabled)
     }
 
     fun cycleRepeat() {
@@ -2282,9 +2315,14 @@ class MuscxViewModel(context: Context) : ViewModel() {
 
     fun playShuffled(tracks: List<FfiTrack>) {
         if (tracks.isEmpty()) return
+        val shuffled = DispersedShuffle.shuffle(tracks)
         _ui.value = _ui.value.copy(shuffle = true)
-        controller?.shuffleModeEnabled = true
-        playTracks(tracks, 0, 0L, autoplay = true)
+        controller?.shuffleModeEnabled = false
+        playTracks(shuffled, 0, 0L, autoplay = true)
+        toast(
+            "Shuffled ${shuffled.size} ${if (shuffled.size == 1) "song" else "songs"} into queue",
+            false,
+        )
     }
 
     fun toggleAlbumFavorite(album: FfiAlbum) {
@@ -2390,7 +2428,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
             )
         player.pause()
         player.setMediaItems(items, index, positionMs.coerceAtLeast(0))
-        player.shuffleModeEnabled = _ui.value.shuffle
+        player.shuffleModeEnabled = false
         player.repeatMode =
             when (_ui.value.repeat) {
                 "all" -> Player.REPEAT_MODE_ALL
@@ -2899,8 +2937,7 @@ class MuscxViewModel(context: Context) : ViewModel() {
                 _ui.value = _ui.value.copy(volume = volume)
             }
             is FfiRemoteAction.SetShuffle -> {
-                controller?.shuffleModeEnabled = action.enabled
-                _ui.value = _ui.value.copy(shuffle = action.enabled)
+                setShuffle(action.enabled)
             }
             is FfiRemoteAction.SetRepeat -> setRepeat(action.mode)
         }

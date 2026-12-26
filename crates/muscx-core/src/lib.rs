@@ -7,3 +7,4 @@ pub mod server;
 #[cfg(feature = "client")]
 pub mod session;
 pub mod sharing;
+pub mod shuffle;
