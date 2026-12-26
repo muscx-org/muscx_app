@@ -227,7 +227,7 @@ fun LibraryHubScreen(
             GridCells.Fixed(columns),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 188.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = bottomChromePadding()),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -670,7 +670,7 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
                     GridCells.Fixed(columns),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
-                    contentPadding = PaddingValues(bottom = 200.dp),
+                    contentPadding = PaddingValues(bottom = bottomChromePadding()),
                 ) {
                     items(
                         albums.filter { matches(it.name) || matches(it.artist) },
@@ -680,7 +680,7 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
                     }
                 }
             LibraryKind.Artists ->
-                LazyColumn(contentPadding = PaddingValues(bottom = 200.dp)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = bottomChromePadding())) {
                     items(artists.filter { matches(it.name) }, key = { it.id }) { artist ->
                         CatalogRow(
                             vm,
@@ -694,7 +694,7 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
                     }
                 }
             LibraryKind.Playlists ->
-                LazyColumn(contentPadding = PaddingValues(bottom = 200.dp)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = bottomChromePadding())) {
                     items(ui.playlists.filter { matches(it.name) }, key = { it.id }) { playlist ->
                         CatalogRow(
                             vm,
@@ -716,7 +716,7 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
                 val downloaded =
                     ui.downloadedTracks.filter { matches(it.title) || matches(it.artist) }
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 200.dp),
+                    contentPadding = PaddingValues(bottom = bottomChromePadding()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (activeTasks.isNotEmpty()) {
@@ -916,7 +916,7 @@ fun LibraryCollectionScreen(vm: MuscxViewModel, ui: PlayerUiState) {
             LibraryKind.Songs,
             LibraryKind.Favorites ->
                 LazyColumn(
-                    contentPadding = PaddingValues(bottom = 200.dp),
+                    contentPadding = PaddingValues(bottom = bottomChromePadding()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (ui.collectionKind == LibraryKind.Favorites) {

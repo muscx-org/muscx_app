@@ -305,7 +305,7 @@ fun HomeScreen(
         if (ui.frequentAlbums.isNotEmpty())
             AlbumShelf("Most played", ui.frequentAlbums, vm, cardWidth)
 
-        SpacerH(176.dp)
+        SpacerH(bottomChromePadding())
     }
     }
 }
@@ -399,7 +399,7 @@ fun SearchScreen(
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(bottom = 188.dp),
+                contentPadding = PaddingValues(bottom = bottomChromePadding()),
             ) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -569,7 +569,7 @@ fun SearchScreen(
             LazyColumn(
                 state = listState,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 188.dp),
+                contentPadding = PaddingValues(bottom = bottomChromePadding()),
             ) {
                 if (ui.searchError != null) {
                     item {
@@ -1017,7 +1017,7 @@ fun CollectionDetailScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 176.dp),
+            contentPadding = PaddingValues(bottom = bottomChromePadding()),
         ) {
             item {
                 Column(modifier = Modifier.fillMaxWidth().background(heroBase)) {
@@ -1856,7 +1856,7 @@ fun ArtistDetailScreen(vm: MuscxViewModel, ui: PlayerUiState) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 180.dp),
+            contentPadding = PaddingValues(bottom = bottomChromePadding(28.dp)),
         ) {
             // Full-bleed hero portrait + progressive blur + centered title + circular action trio
             item {

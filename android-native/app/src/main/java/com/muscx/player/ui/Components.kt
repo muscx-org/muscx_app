@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -558,3 +561,11 @@ fun PillButton(
 }
 
 @Composable fun SpacerH(dp: Dp) = Spacer(Modifier.height(dp))
+
+/**
+ * Total bottom clearance so the final item of any scrollable list or carousel comfortably clears
+ * the floating `MiniPlayerBar`, `FloatingPillNav`, and the system navigation/gesture bar.
+ */
+@Composable
+fun bottomChromePadding(extra: Dp = 20.dp): Dp =
+    176.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + extra
