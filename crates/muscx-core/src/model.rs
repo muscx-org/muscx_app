@@ -315,35 +315,54 @@ impl Library {
             .collect()
     }
 
-    pub fn merge_album(&mut self, mut album: Album) {
+    fn merge_album_value(old: &mut Album, mut album: Album) {
+        if album.tracks.is_empty() {
+            album.tracks = old.tracks.clone();
+        }
+        if album.cover_art.is_empty() {
+            album.cover_art = old.cover_art.clone();
+        }
+        if album.artist_id.is_empty() {
+            album.artist_id = old.artist_id.clone();
+        }
+        if album.artists.is_empty() {
+            album.artists = old.artists.clone();
+        }
+        if album.genre.is_empty() {
+            album.genre = old.genre.clone();
+        }
+        if album.year == 0 {
+            album.year = old.year;
+        }
+        if album.song_count == 0 {
+            album.song_count = old.song_count;
+        }
+        if album.duration == 0 {
+            album.duration = old.duration;
+        }
+        *old = album;
+    }
+    pub fn merge_album(&mut self, album: Album) {
         if let Some(old) = self.albums.iter_mut().find(|old| old.id == album.id) {
-            if album.tracks.is_empty() {
-                album.tracks = old.tracks.clone();
-            }
-            if album.cover_art.is_empty() {
-                album.cover_art = old.cover_art.clone();
-            }
-            if album.artist_id.is_empty() {
-                album.artist_id = old.artist_id.clone();
-            }
-            if album.artists.is_empty() {
-                album.artists = old.artists.clone();
-            }
-            if album.genre.is_empty() {
-                album.genre = old.genre.clone();
-            }
-            if album.year == 0 {
-                album.year = old.year;
-            }
-            if album.song_count == 0 {
-                album.song_count = old.song_count;
-            }
-            if album.duration == 0 {
-                album.duration = old.duration;
-            }
-            *old = album;
+            Self::merge_album_value(old, album);
         } else {
             self.albums.push(album);
+        }
+    }
+    pub fn merge_albums(&mut self, albums: Vec<Album>) {
+        let mut positions: std::collections::HashMap<String, usize> = self
+            .albums
+            .iter()
+            .enumerate()
+            .map(|(i, a)| (a.id.clone(), i))
+            .collect();
+        for album in albums {
+            if let Some(&i) = positions.get(&album.id) {
+                Self::merge_album_value(&mut self.albums[i], album);
+            } else {
+                positions.insert(album.id.clone(), self.albums.len());
+                self.albums.push(album);
+            }
         }
     }
 
@@ -373,22 +392,33 @@ impl Library {
     }
 
     pub fn ingest_tracks(&mut self, tracks: &[Track]) {
+        let mut positions: std::collections::HashMap<String, usize> = self
+            .tracks
+            .iter()
+            .enumerate()
+            .map(|(i, t)| (t.id.clone(), i))
+            .collect();
+        let mut album_positions: std::collections::HashMap<String, usize> = self
+            .albums
+            .iter()
+            .enumerate()
+            .map(|(i, a)| (a.id.clone(), i))
+            .collect();
         for track in tracks {
-            if let Some(old) = self.tracks.iter_mut().find(|old| old.id == track.id) {
-                *old = track.clone();
+            if let Some(&i) = positions.get(&track.id) {
+                self.tracks[i] = track.clone();
             } else {
+                positions.insert(track.id.clone(), self.tracks.len());
                 self.tracks.push(track.clone());
             }
             if !track.album_id.is_empty() {
-                if let Some(album) = self
-                    .albums
-                    .iter_mut()
-                    .find(|album| album.id == track.album_id)
-                {
+                if let Some(&i) = album_positions.get(&track.album_id) {
+                    let album = &mut self.albums[i];
                     if album.cover_art.is_empty() {
                         album.cover_art = track.cover_art.clone();
                     }
                 } else {
+                    album_positions.insert(track.album_id.clone(), self.albums.len());
                     self.albums.push(Album {
                         id: track.album_id.clone(),
                         name: track.album.clone(),
@@ -643,13 +673,24 @@ pub fn duration(seconds: u32) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
-#[derive(Default)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 pub struct Queue {
     pub tracks: Vec<Track>,
     pub current: Option<usize>,
 }
 
 impl Queue {
+    pub fn enqueue(&mut self, tracks: impl IntoIterator<Item = Track>, next: bool) {
+        let index = if next {
+            self.current.map_or(0, |i| i + 1).min(self.tracks.len())
+        } else {
+            self.tracks.len()
+        };
+        self.tracks.splice(index..index, tracks);
+        if self.current.is_none() && !self.tracks.is_empty() {
+            self.current = Some(0);
+        }
+    }
     pub fn now(&self) -> Option<&Track> {
         self.current.and_then(|i| self.tracks.get(i))
     }
@@ -686,6 +727,60 @@ impl Queue {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn enqueue_selects_the_first_occurrence_without_disturbing_an_existing_one() {
+        use super::*;
+        let mut queue = Queue::default();
+        queue.enqueue(
+            vec![
+                Track {
+                    id: "a".into(),
+                    ..Default::default()
+                },
+                Track {
+                    id: "a".into(),
+                    ..Default::default()
+                },
+            ],
+            false,
+        );
+        assert_eq!(queue.current, Some(0));
+        queue.current = Some(1);
+        queue.enqueue(
+            vec![Track {
+                id: "b".into(),
+                ..Default::default()
+            }],
+            true,
+        );
+        assert_eq!(queue.current, Some(1));
+        assert_eq!(queue.tracks[2].id, "b");
+        queue.remove(0);
+        assert_eq!(queue.current, Some(0));
+        assert_eq!(queue.now().unwrap().id, "a");
+    }
+    #[test]
+    fn ten_thousand_tracks_merge_without_losing_updates_or_catalog_order() {
+        use super::*;
+        let mut library = Library::default();
+        let tracks = (0..10_000)
+            .map(|i| Track {
+                id: format!("song-{i}"),
+                title: format!("Song {i}"),
+                album_id: format!("album-{}", i / 10),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>();
+        let start = std::time::Instant::now();
+        library.ingest_tracks(&tracks);
+        let mut changed = tracks.clone();
+        changed[9999].title = "Updated".into();
+        library.ingest_tracks(&changed);
+        assert_eq!(library.tracks.len(), 10_000);
+        assert_eq!(library.albums.len(), 1000);
+        assert_eq!(library.tracks[9999].title, "Updated");
+        println!("Two 10,000-track ingestion passes: {:?}", start.elapsed());
+    }
     #[test]
     fn artist_link_targets_preserve_ids_structured_credits_and_band_names() {
         let mut library = Library::demo();

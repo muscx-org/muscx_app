@@ -16,7 +16,8 @@ type Free = unsafe extern "C" fn(*mut c_void);
 #[derive(Default)]
 pub struct AudioEvents {
     pub file_loaded: bool,
-    pub error: Option<String>,
+    pub failures: Vec<(i64, String)>,
+    pub completed: Vec<i64>,
 }
 #[repr(C)]
 struct MpvEvent {
@@ -29,6 +30,7 @@ struct MpvEvent {
 struct EndFile {
     reason: c_int,
     error: c_int,
+    playlist_entry_id: i64,
 }
 
 /// Owns the client handle and keeps the DLL loaded until the handle is destroyed.
@@ -50,7 +52,9 @@ impl Audio {
             if !path.is_absolute() {
                 bail!("MUSCX_LIBMPV must be an absolute path");
             }
-            paths.push(path);
+            // An explicit runtime selection must not silently fall back to a
+            // different DLL from PATH when validation/initialization fails.
+            return unsafe { Self::open(path, false) }.map_err(|_| anyhow::anyhow!("The selected MUSCX_LIBMPV runtime could not be initialized with verified TLS. Check its version and dependent DLLs."));
         }
         let names: &[&str] = if cfg!(target_os = "windows") {
             &["libmpv-2.dll", "mpv-2.dll"]
@@ -112,12 +116,32 @@ impl Audio {
             option(handle, c"terminal".as_ptr(), c"no".as_ptr());
             option(handle, c"idle".as_ptr(), c"yes".as_ptr());
             option(handle, c"config".as_ptr(), c"no".as_ptr());
+            // Playback has a separate TLS stack from reqwest. Never inherit a
+            // build-dependent insecure default from an external libmpv.
+            if option(handle, c"tls-verify".as_ptr(), c"yes".as_ptr()) < 0
+                || option(handle, c"network-timeout".as_ptr(), c"20".as_ptr()) < 0
+            {
+                destroy(handle);
+                bail!("Audio runtime cannot enforce verified TLS and network deadlines");
+            }
             if silent {
                 option(handle, c"ao".as_ptr(), c"null".as_ptr());
             }
             if initialize(handle) < 0 {
                 destroy(handle);
                 bail!("Could not initialize audio engine");
+            }
+            let mut verified = 0i32;
+            if get(
+                handle,
+                c"options/tls-verify".as_ptr(),
+                3,
+                (&mut verified as *mut i32).cast(),
+            ) < 0
+                || verified == 0
+            {
+                destroy(handle);
+                bail!("Audio runtime did not enable TLS certificate verification");
             }
             Ok(Self {
                 handle,
@@ -147,20 +171,66 @@ impl Audio {
         Ok(())
     }
     pub fn position(&self) -> Option<f64> {
+        self.number(c"time-pos")
+    }
+    pub fn duration(&self) -> Option<f64> {
+        self.number(c"duration")
+            .filter(|n| n.is_finite() && *n > 0.)
+    }
+    pub fn version(&self) -> Option<String> {
+        let mut value: *mut c_char = std::ptr::null_mut();
+        let result = unsafe {
+            (self.get)(
+                self.handle,
+                c"mpv-version".as_ptr(),
+                1,
+                (&mut value as *mut *mut c_char).cast(),
+            )
+        };
+        if result < 0 || value.is_null() {
+            return None;
+        }
+        let version = unsafe {
+            std::ffi::CStr::from_ptr(value)
+                .to_string_lossy()
+                .into_owned()
+        };
+        unsafe {
+            (self.free)(value.cast());
+        }
+        Some(version)
+    }
+    pub fn entry_id(&self) -> Option<i64> {
+        let mut value = 0i64;
+        let status = unsafe {
+            (self.get)(
+                self.handle,
+                c"playlist/0/id".as_ptr(),
+                4,
+                (&mut value as *mut i64).cast(),
+            )
+        };
+        (status >= 0).then_some(value)
+    }
+    fn number(&self, property: &std::ffi::CStr) -> Option<f64> {
         let mut n = 0f64;
         let status = unsafe {
             (self.get)(
                 self.handle,
-                c"time-pos".as_ptr(),
+                property.as_ptr(),
                 5,
                 (&mut n as *mut f64).cast(),
             )
         };
-        (status >= 0).then_some(n)
+        (status >= 0 && n.is_finite()).then_some(n)
     }
     #[cfg(test)]
     pub fn playback_error(&self) -> Option<String> {
-        self.poll_events().error
+        self.poll_events()
+            .failures
+            .into_iter()
+            .next()
+            .map(|(_, error)| error)
     }
     pub fn path_matches(&self, expected: &str) -> bool {
         let mut value: *mut c_char = std::ptr::null_mut();
@@ -195,16 +265,20 @@ impl Audio {
             }
             if event.id == 7 && !event.data.is_null() {
                 let end = unsafe { &*event.data.cast::<EndFile>() };
+                if end.reason == 0 {
+                    events.completed.push(end.playlist_entry_id);
+                }
                 if end.reason == 4 {
-                    events.error = Some(format!(
+                    events.failures.push((end.playlist_entry_id, format!(
                         "Stream could not be played (audio error {}). Check the file and server connection, or skip this track.",
                         end.error
-                    ));
+                    )));
                 }
             }
         }
         events
     }
+    #[cfg(test)]
     pub fn eof(&self) -> bool {
         let mut n = 0i32;
         let status = unsafe {
@@ -229,6 +303,32 @@ impl Drop for Audio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires MUSCX_TEST_LIBMPV and a local self-signed HTTPS fixture"]
+    fn libmpv_rejects_untrusted_tls() {
+        let path =
+            PathBuf::from(std::env::var_os("MUSCX_TEST_LIBMPV").expect("set MUSCX_TEST_LIBMPV"));
+        let url =
+            std::env::var("MUSCX_TEST_INVALID_TLS_URL").expect("set MUSCX_TEST_INVALID_TLS_URL");
+        assert!(url.starts_with("https://127.0.0.1:"));
+        let audio = unsafe { Audio::open(path, true) }.unwrap();
+        audio.command(&["set", "pause", "yes"]).unwrap();
+        audio.command(&["loadfile", &url, "replace"]).unwrap();
+        let mut failed = false;
+        for _ in 0..100 {
+            let events = audio.poll_events();
+            assert!(!events.file_loaded);
+            if !events.failures.is_empty() {
+                failed = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert!(
+            failed,
+            "Untrusted HTTPS stream must fail before file-loaded"
+        );
+    }
     #[test]
     #[ignore = "requires MUSCX_TEST_LIBMPV pointing to libmpv 2"]
     fn libmpv_plays_pauses_and_seeks() {
@@ -260,7 +360,7 @@ mod tests {
         let mut loaded = false;
         for _ in 0..100 {
             let events = audio.poll_events();
-            assert!(events.error.is_none());
+            assert!(events.failures.is_empty());
             loaded |= events.file_loaded;
             if loaded && audio.position().is_some() {
                 break;
@@ -285,6 +385,57 @@ mod tests {
             "seek position: {:?}",
             audio.position()
         );
+        // Regression: normal completion must remain observable after the file
+        // unloads, independent of server duration and the transient EOF property.
+        let mut previous_entry = None;
+        for _ in 0..3 {
+            audio.command(&["set", "pause", "yes"]).unwrap();
+            audio
+                .command(&["loadfile", file.to_str().unwrap(), "replace"])
+                .unwrap();
+            let entry = audio.entry_id().expect("playlist occurrence ID");
+            assert_ne!(previous_entry, Some(entry));
+            previous_entry = Some(entry);
+            let mut loaded = false;
+            for _ in 0..100 {
+                let events = audio.poll_events();
+                assert!(events.failures.is_empty());
+                loaded |= events.file_loaded;
+                if loaded && audio.position().is_some() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            assert!(loaded);
+            audio.command(&["seek", "2.5", "absolute+exact"]).unwrap();
+            audio.command(&["set", "pause", "no"]).unwrap();
+            let mut guard = crate::playback::PlaybackGuard::default();
+            guard.bind_entry(Some(entry));
+            let mut advanced = false;
+            for _ in 0..20 {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                let events = audio.poll_events();
+                assert!(events.failures.is_empty());
+                for finished in events.completed {
+                    if guard.complete(finished) {
+                        assert!(!advanced);
+                        advanced = true;
+                    }
+                }
+                if advanced {
+                    break;
+                }
+            }
+            assert!(advanced, "normal EOF was lost after unload");
+            assert!(
+                !guard.complete(entry),
+                "duplicate completion advanced twice"
+            );
+            assert!(
+                !audio.eof(),
+                "test requires completion after transient EOF clears"
+            );
+        }
         audio.command(&["stop"]).unwrap();
         drop(audio);
         std::fs::remove_file(file).unwrap();

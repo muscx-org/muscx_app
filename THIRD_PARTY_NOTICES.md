@@ -1,12 +1,12 @@
 # Third-party notices
 
-`src/input.rs` is adapted from the GPUI 0.2.2 `examples/input.rs` text input implementation by the Zed contributors, licensed under Apache License 2.0.
+`crates/muscx-desktop/src/input.rs` is adapted from the GPUI 0.2.2 `examples/input.rs` text input implementation by the Zed contributors, licensed under Apache License 2.0.
 
 Source: https://github.com/zed-industries/zed/tree/main/crates/gpui/examples
 
 Changes include Windows clipboard shortcuts, dark styling, password masking, reusable field constructors, and application integration. The license is included in `licenses/GPUI-APACHE-2.0.txt`.
 
-Nunito is the app’s active typeface (Copyright 2014 The Nunito Project Authors; https://github.com/googlefonts/nunito). Instrument Sans, Mulish, and Spline Sans Mono remain with the earlier design assets. All are distributed under the SIL Open Font License 1.1. Their full license and copyright notices accompany the fonts in `assets/fonts/`.
+Nunito is the app’s active typeface (Copyright 2014 The Nunito Project Authors; https://github.com/googlefonts/nunito). Instrument Sans, Mulish, and Spline Sans Mono remain with the earlier design assets. All are distributed under the SIL Open Font License 1.1. Their full license and copyright notices accompany the fonts in `crates/muscx-desktop/assets/fonts/`.
 
 Album artwork and screen exports originate from the specified Stitch project and retain their original ownership.
 # Android fonts
@@ -29,3 +29,9 @@ Android playback dynamically links against the prebuilt LGPL audio-only `libmpv.
 
 This repository is licensed under the GNU Lesser General Public License v2.1 or later (`LGPL-2.1-or-later`); see `LICENSE`. Earlier third-party files retain their original licenses as noted above.
 
+
+# Windows desktop release assets
+
+Optimized desktop executables exclude `crates/muscx-desktop/assets/art/*`. Those raster images remain design/development references and are not included in the portable release ZIP. Release demo covers use typographic fallbacks. The monochrome application icon is project-generated geometry under the project license. Server artwork remains user/server-provided display content and is not packaged.
+
+The portable candidate does not bundle libmpv or FFmpeg. A user-supplied runtime retains its own publisher licenses, source/provenance and dependency requirements. A future bundled runtime requires a separate inventory/review of the exact build; the Android inventory above is not a Windows distribution inventory. `dependency-metadata.json` in a candidate ZIP records Rust package versions, SPDX metadata and source references, without developer-local filesystem paths.

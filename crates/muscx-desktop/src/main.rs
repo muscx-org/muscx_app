@@ -6,14 +6,23 @@
 mod app;
 mod artwork;
 mod audio;
+mod catalog;
 mod connect_client;
+mod diagnostics;
 mod input;
+mod label;
 mod layout;
+mod library_editor;
+mod media_controls;
 mod model;
+mod page_rows;
 mod persistence;
+mod playback;
 pub use muscx_core::{server, sharing};
 mod session;
+mod state_store;
 mod ui;
+mod workers;
 
 use gpui::{prelude::*, *};
 use rust_embed::RustEmbed;
@@ -21,6 +30,7 @@ use std::borrow::Cow;
 
 #[derive(RustEmbed)]
 #[folder = "assets/"]
+#[cfg_attr(not(debug_assertions), exclude = "art/*")]
 struct Embedded;
 struct Assets;
 
@@ -71,6 +81,11 @@ impl AssetSource for Assets {
     }
 }
 fn main() {
+    if std::env::args().any(|arg| arg == "--version") {
+        println!("muscx {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+    diagnostics::install();
     Application::new().with_assets(Assets).run(|cx: &mut App| {
         if let Some(font) = Embedded::get("fonts/Nunito.ttf")
             && let Err(e) = cx
@@ -80,7 +95,19 @@ fn main() {
             eprintln!("Font could not be loaded: {e}");
         }
         input::bind_keys(cx);
-        let bounds = Bounds::centered(None, size(px(1440.), px(960.)), cx);
+        // A repeatable initial size also lets automated UI checks exercise the
+        // supported minimum without relying on injected native resize gestures.
+        let initial_size = std::env::args()
+            .find_map(|arg| {
+                let value = arg.strip_prefix("--window-size=")?;
+                let (width, height) = value.split_once('x')?;
+                let width = width.parse::<f32>().ok()?;
+                let height = height.parse::<f32>().ok()?;
+                (width.is_finite() && height.is_finite())
+                    .then(|| size(px(width.clamp(1024., 3840.)), px(height.clamp(680., 2160.))))
+            })
+            .unwrap_or_else(|| size(px(1440.), px(960.)));
+        let bounds = Bounds::centered(None, initial_size, cx);
         let window_handle = cx
             .open_window(
                 WindowOptions {
@@ -99,6 +126,8 @@ fn main() {
                         eprintln!("Title bar styling could not be applied: {error}");
                     }
                     let view = cx.new(app::Muscx::new);
+                    #[cfg(target_os = "windows")]
+                    view.update(cx, |view, _| view.init_media_controls(window));
                     window.focus(&view.read(cx).focus);
                     view
                 },
@@ -107,27 +136,7 @@ fn main() {
         let app_view = window_handle.entity(cx).expect("muscx view unavailable");
         cx.on_window_closed(move |cx| {
             if cx.windows().is_empty() {
-                if let Some(snapshot) = app_view.read(cx).remote_queue_snapshot() {
-                    let writer = app_view.read(cx).queue_writer.clone();
-                    let generation = writer.reserve();
-                    let (tx, rx) = std::sync::mpsc::channel();
-                    std::thread::spawn(move || {
-                        let index_based = snapshot
-                            .index_based
-                            .unwrap_or_else(|| snapshot.server.supports_index_based_queue());
-                        let _ = writer.run(generation, || {
-                            snapshot.server.save_play_queue(
-                                &snapshot.track_ids,
-                                snapshot.current,
-                                snapshot.position_ms,
-                                index_based,
-                            )
-                        });
-                        let _ = tx.send(());
-                    });
-                    // Wait briefly so closing the app persists the queue without hanging offline.
-                    let _ = rx.recv_timeout(std::time::Duration::from_secs(3));
-                }
+                app_view.update(cx, |view, _| view.flush_state());
                 cx.quit();
             }
         })

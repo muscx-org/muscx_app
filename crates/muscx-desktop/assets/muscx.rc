@@ -1,0 +1,27 @@
+1 ICON "assets/muscx.ico"
+1 VERSIONINFO
+FILEVERSION 0,1,0,0
+PRODUCTVERSION 0,1,0,0
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0x0L
+FILEOS 0x40004L
+FILETYPE 0x1L
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "Muscx Desktop\0"
+      VALUE "FileVersion", "0.1.0\0"
+      VALUE "InternalName", "muscx_app\0"
+      VALUE "OriginalFilename", "muscx_app.exe\0"
+      VALUE "ProductName", "Muscx\0"
+      VALUE "ProductVersion", "0.1.0\0"
+      VALUE "LegalCopyright", "Muscx contributors\0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

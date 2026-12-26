@@ -23,6 +23,9 @@ pub struct ArtworkRequests {
 }
 
 impl ArtworkRequests {
+    pub fn has_failed(&self, id: &str) -> bool {
+        self.failed.contains_key(id) && !self.pending.contains(id)
+    }
     pub fn request(&mut self, id: &str) {
         self.request_at(id, Instant::now());
     }
@@ -76,6 +79,20 @@ pub fn image_format(bytes: &[u8]) -> Option<ImageFormat> {
     }
 }
 
+/// Decode once with limits and only pass a bounded, non-animated PNG to the UI.
+pub fn bounded_cover(bytes: &[u8]) -> anyhow::Result<Vec<u8>> {
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(4096);
+    limits.max_image_height = Some(4096);
+    limits.max_alloc = Some(64 * 1024 * 1024);
+    reader.limits(limits);
+    let image = reader.decode()?.thumbnail(512, 512);
+    let mut out = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut out, image::ImageFormat::Png)?;
+    Ok(out.into_inner())
+}
+
 /// A dominant cover color, darkened for white text. Neutral art stays neutral.
 pub fn cover_color(bytes: &[u8]) -> Option<u32> {
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
@@ -111,6 +128,24 @@ pub fn cover_color(bytes: &[u8]) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn artwork_is_bounded_and_invalid_pixels_never_reach_the_ui() {
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(1024, 64, image::Rgba([100, 80, 60, 255]))
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .unwrap();
+        let bounded = bounded_cover(bytes.get_ref()).unwrap();
+        let image = image::load_from_memory(&bounded).unwrap();
+        assert_eq!(image.width(), 512);
+        assert_eq!(image.height(), 32);
+        assert!(bounded_cover(b"\xff\xd8\xff\xe0\x00\x10JFIF").is_err());
+        let mut wide = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(5000, 1, image::Rgba([0, 0, 0, 255]))
+            .write_to(&mut wide, image::ImageFormat::Png)
+            .unwrap();
+        assert!(bounded_cover(wide.get_ref()).is_err());
+    }
 
     #[test]
     fn gradients_follow_artwork_and_keep_missing_art_neutral() {

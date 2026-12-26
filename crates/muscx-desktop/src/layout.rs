@@ -22,6 +22,8 @@ impl PanelSizes {
     }
 }
 
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct PanelLayout {
     left_ratio: f32,
     right_ratio: f32,

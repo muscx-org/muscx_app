@@ -5,6 +5,7 @@ use anyhow::{Context, Result, bail};
 use reqwest::{Url, blocking::Client};
 use serde::Deserialize;
 use serde_json::Value;
+use std::io::Read;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,6 +74,7 @@ pub struct Server {
     auth: Vec<(String, String)>,
     name: String,
     expires_at: u64,
+    request_timeout: Duration,
 }
 
 impl Server {
@@ -125,12 +127,17 @@ impl Server {
             auth,
             name: String::new(),
             expires_at: crate::session::now() + crate::session::LIFETIME,
+            request_timeout: Duration::from_secs(20),
         })
     }
 
     pub fn with_name(mut self, name: &str) -> Self {
         self.name = name.trim().to_owned();
         self
+    }
+    pub fn with_timeout(mut self, timeout: Duration) -> Result<Self> {
+        self.request_timeout = timeout;
+        Ok(self)
     }
     pub fn name(&self) -> String {
         if self.name.is_empty() {
@@ -184,8 +191,25 @@ impl Server {
     }
     fn get(&self, method: &str, params: &[(&str, &str)]) -> Result<Value> {
         let url = self.url(method, params)?;
+        let request = if url.as_str().len() > 7000 {
+            anyhow::ensure!(
+                self.supports_extension("formPost"),
+                "This server does not support large queue/playlist saves (formPost required). Use a smaller collection or enable formPost on the server."
+            );
+            let form: Vec<_> = self
+                .auth
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_str()))
+                .chain(params.iter().copied())
+                .collect();
+            self.client
+                .post(self.base.join(&format!("rest/{method}.view"))?)
+                .form(&form)
+        } else {
+            self.client.get(url)
+        };
         // Never expose a reqwest error containing the authenticated URL.
-        let response = self.client.get(url).send().map_err(|e| {
+        let response = request.timeout(self.request_timeout).send().map_err(|e| {
             anyhow::anyhow!(
                 "{}",
                 if e.is_timeout() {
@@ -200,8 +224,16 @@ impl Server {
         if !response.status().is_success() {
             bail!("Server returned HTTP {}", response.status().as_u16());
         }
-        let body: Value = response
-            .json()
+        let mut bytes = Vec::new();
+        response
+            .take(16 * 1024 * 1024 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| anyhow::anyhow!("Server response could not be read"))?;
+        anyhow::ensure!(
+            bytes.len() <= 16 * 1024 * 1024,
+            "Server JSON exceeds the 16 MiB response limit"
+        );
+        let body: Value = serde_json::from_slice(&bytes)
             .map_err(|_| anyhow::anyhow!("The server did not return OpenSubsonic JSON"))?;
         let root = body
             .get("subsonic-response")
@@ -226,10 +258,10 @@ impl Server {
     }
     pub fn library(&self) -> Result<Library> {
         const PAGE_SIZE: usize = 500;
-        const MAX_ALBUMS: usize = 10_000;
         let mut albums: Vec<Album> = Vec::new();
         let mut offset = 0usize;
-        while offset < MAX_ALBUMS {
+        let mut seen = std::collections::HashSet::new();
+        loop {
             let size_str = PAGE_SIZE.to_string();
             let offset_str = offset.to_string();
             let root = self.get(
@@ -242,7 +274,12 @@ impl Server {
             )?;
             let page: Vec<Album> = decode_list(&root["albumList2"]["album"])?;
             let count = page.len();
-            albums.extend(page);
+            let before = seen.len();
+            albums.extend(page.into_iter().filter(|a| seen.insert(a.id.clone())));
+            anyhow::ensure!(
+                count == 0 || seen.len() > before,
+                "Server did not advance album pagination"
+            );
             if count < PAGE_SIZE {
                 break;
             }
@@ -263,6 +300,31 @@ impl Server {
             playlists,
             tracks: Vec::new(),
         })
+    }
+    /// One independent page: desktop commits pages as they arrive.
+    pub fn album_page(&self, offset: usize) -> Result<Vec<Album>> {
+        let root = self.get(
+            "getAlbumList2",
+            &[
+                ("type", "newest"),
+                ("size", "500"),
+                ("offset", &offset.to_string()),
+            ],
+        )?;
+        decode_list(&root["albumList2"]["album"])
+    }
+    pub fn artists(&self) -> Result<Vec<Artist>> {
+        let root = self.get("getArtists", &[])?;
+        let mut artists = Vec::new();
+        if let Some(indices) = root["artists"]["index"].as_array() {
+            for index in indices {
+                artists.extend(decode_list::<Artist>(&index["artist"])?);
+            }
+        }
+        Ok(artists)
+    }
+    pub fn playlists(&self) -> Result<Vec<Playlist>> {
+        decode_list(&self.get("getPlaylists", &[])?["playlists"]["playlist"])
     }
     pub fn albums(&self, kind: &str, size: u32) -> Result<Vec<Album>> {
         if ![
@@ -562,14 +624,19 @@ impl Server {
         if !response.status().is_success() {
             bail!("Artwork unavailable");
         }
-        let bytes = response
-            .bytes()
-            .map_err(|_| anyhow::anyhow!("Artwork unavailable"))?
-            .to_vec();
+        let mut bytes = Vec::new();
+        response
+            .take(4 * 1024 * 1024 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|_| anyhow::anyhow!("Artwork unavailable"))?;
+        anyhow::ensure!(
+            bytes.len() <= 4 * 1024 * 1024,
+            "Artwork exceeds the 4 MiB limit"
+        );
         if crate::artwork::image_format(&bytes).is_none() {
             bail!("The server did not return a supported artwork image");
         }
-        Ok(bytes)
+        crate::artwork::bounded_cover(&bytes)
     }
 }
 
@@ -583,6 +650,80 @@ fn decode_list<T: serde::de::DeserializeOwned>(value: &Value) -> Result<Vec<T>> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn large_queue_uses_negotiated_form_post_without_an_oversized_request_target() {
+        use std::{
+            io::{Read, Write},
+            net::TcpListener,
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let worker = std::thread::spawn(move || {
+            for step in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream
+                    .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                    .unwrap();
+                let mut request = Vec::new();
+                let mut buffer = [0; 4096];
+                let headers_end = loop {
+                    let n = stream.read(&mut buffer).unwrap();
+                    assert!(n > 0);
+                    request.extend_from_slice(&buffer[..n]);
+                    if let Some(i) = request.windows(4).position(|s| s == b"\r\n\r\n") {
+                        break i + 4;
+                    }
+                };
+                let headers = String::from_utf8_lossy(&request[..headers_end]).into_owned();
+                if step == 0 {
+                    assert!(headers.starts_with("GET /rest/getOpenSubsonicExtensions.view?"));
+                } else {
+                    assert!(headers.starts_with("POST /rest/savePlayQueue.view HTTP/1.1"));
+                    assert!(headers.lines().next().unwrap().len() < 100);
+                    let length: usize = headers
+                        .lines()
+                        .find_map(|s| {
+                            s.to_ascii_lowercase()
+                                .strip_prefix("content-length:")
+                                .map(|v| v.trim().parse().unwrap())
+                        })
+                        .unwrap();
+                    while request.len() < headers_end + length {
+                        let n = stream.read(&mut buffer).unwrap();
+                        assert!(n > 0);
+                        request.extend_from_slice(&buffer[..n]);
+                    }
+                    let form: Vec<_> = reqwest::Url::parse(&format!(
+                        "http://localhost/?{}",
+                        String::from_utf8_lossy(&request[headers_end..])
+                    ))
+                    .unwrap()
+                    .query_pairs()
+                    .into_owned()
+                    .collect();
+                    assert_eq!(form.iter().filter(|(k, _)| k == "id").count(), 2000);
+                    assert!(form.iter().any(|(k, _)| k == "u"));
+                    assert!(form.iter().any(|(k, _)| k == "t"));
+                }
+                let body = if step == 0 {
+                    r#"{"subsonic-response":{"status":"ok","openSubsonicExtensions":[{"name":"formPost","versions":[1]}]}}"#
+                } else {
+                    r#"{"subsonic-response":{"status":"ok"}}"#
+                };
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        let server =
+            super::Server::new(&format!("http://{address}"), "test", "synthetic", false).unwrap();
+        let ids = (0..2000).map(|i| format!("{i:032x}")).collect::<Vec<_>>();
+        server.save_play_queue(&ids, Some(1999), 42, false).unwrap();
+        worker.join().unwrap();
+    }
     use super::*;
     #[test]
     fn search_fetches_albums_and_artists_even_without_song_matches() {
@@ -633,7 +774,11 @@ mod tests {
                 } else {
                     assert!(request.starts_with("GET /rest/getCoverArt.view?"));
                     assert!(request.contains("id=opaque-playlist-cover"));
-                    ("image/jpeg", b"\xff\xd8\xff\xe0\x00\x10JFIF".to_vec())
+                    let mut image = std::io::Cursor::new(Vec::new());
+                    image::RgbaImage::from_pixel(2, 2, image::Rgba([50, 50, 50, 255]))
+                        .write_to(&mut image, image::ImageFormat::Png)
+                        .unwrap();
+                    ("image/png", image.into_inner())
                 };
                 write!(socket, "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len()).unwrap();
                 socket.write_all(&body).unwrap();
@@ -648,7 +793,7 @@ mod tests {
         assert_eq!(artist.albums[0].id, "older-release");
         assert_eq!(
             crate::artwork::image_format(&server.cover(&playlist.cover_art).unwrap()),
-            Some(crate::artwork::ImageFormat::Jpeg)
+            Some(crate::artwork::ImageFormat::Png)
         );
         worker.join().unwrap();
     }

@@ -354,6 +354,8 @@ impl ConnectSession {
     /// Keep the last confirmed owner on disconnect: an inactive source must not
     /// overwrite the remote owner's durable queue merely because Wi-Fi drops.
     pub fn disconnected(&mut self) {
+        self.synchronized = false;
+        self.pending_claim = None;
         self.devices.clear();
         self.incoming = None;
         // The shell resolves a pending outgoing transfer on reconnect or timeout.

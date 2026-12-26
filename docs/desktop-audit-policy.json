@@ -1,0 +1,81 @@
+{
+  "lockSha256": "EBD3B546418B18F339FF01DEFECBE3549165D1A88CA8B44147451625A795C1F0",
+  "approvedMaintenanceWarnings": [
+    {
+      "id": "RUSTSEC-2025-0052",
+      "name": "async-std",
+      "version": "1.13.2"
+    },
+    {
+      "id": "RUSTSEC-2026-0374",
+      "name": "basic-toml",
+      "version": "0.1.10"
+    },
+    {
+      "id": "RUSTSEC-2024-0384",
+      "name": "instant",
+      "version": "0.1.13"
+    },
+    {
+      "id": "RUSTSEC-2024-0436",
+      "name": "paste",
+      "version": "1.0.15"
+    },
+    {
+      "id": "RUSTSEC-2026-0441",
+      "name": "pin-utils",
+      "version": "0.1.1"
+    },
+    {
+      "id": "RUSTSEC-2026-0173",
+      "name": "proc-macro-error2",
+      "version": "2.0.1"
+    },
+    {
+      "id": "RUSTSEC-2025-0134",
+      "name": "rustls-pemfile",
+      "version": "2.2.0"
+    },
+    {
+      "id": "RUSTSEC-2026-0206",
+      "name": "rustybuzz",
+      "version": "0.14.1"
+    },
+    {
+      "id": "RUSTSEC-2026-0206",
+      "name": "rustybuzz",
+      "version": "0.20.1"
+    },
+    {
+      "id": "RUSTSEC-2026-0192",
+      "name": "ttf-parser",
+      "version": "0.20.0"
+    },
+    {
+      "id": "RUSTSEC-2026-0192",
+      "name": "ttf-parser",
+      "version": "0.21.1"
+    },
+    {
+      "id": "RUSTSEC-2026-0192",
+      "name": "ttf-parser",
+      "version": "0.25.1"
+    },
+    {
+      "id": "RUSTSEC-2026-0371",
+      "name": "zbus_names",
+      "version": "4.3.5"
+    },
+    {
+      "id": "RUSTSEC-2026-0370",
+      "name": "zvariant",
+      "version": "5.15.1"
+    },
+    {
+      "id": "RUSTSEC-2026-0372",
+      "name": "zvariant_derive",
+      "version": "5.15.1"
+    }
+  ],
+  "note": "Exact unmaintained transitive versions retained pending GPUI/upstream migration. No vulnerability or yanked-package exception is granted."
+}

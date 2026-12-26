@@ -1,5 +1,13 @@
 pub use muscx_core::model::*;
 
+pub enum MediaAction {
+    Play,
+    Pause,
+    Stop,
+    Next,
+    Previous,
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum SearchCategory {
     #[default]
@@ -14,6 +22,8 @@ pub enum SearchCategory {
 pub enum Page {
     Home,
     Albums,
+    Playlists,
+    Songs,
     Album(String),
     Artists,
     Playlist(String),
@@ -31,6 +41,8 @@ impl Page {
         match self {
             Self::Home => "/home",
             Self::Albums => "/albums",
+            Self::Playlists => "/playlists/index",
+            Self::Songs => "/songs",
             Self::Album(_) => "/albums/detail",
             Self::Artists => "/artists",
             Self::Playlist(_) => "/playlists",

@@ -115,7 +115,12 @@ impl ConnectClient {
                     return Ok(());
                 }
                 let mut ping = Instant::now();
+                let mut received = Instant::now();
                 while !stop.load(Ordering::Acquire) {
+                    anyhow::ensure!(
+                        received.elapsed() < Duration::from_secs(40),
+                        "Relay heartbeat timed out"
+                    );
                     for _ in 0..16 {
                         match rx.try_recv() {
                             Ok(message) => {
@@ -131,6 +136,7 @@ impl ConnectClient {
                     }
                     match ws.read() {
                         Ok(Message::Text(text)) => {
+                            received = Instant::now();
                             let msg: ServerMessage = serde_json::from_str(&text)?;
                             if events
                                 .try_send(ConnectTransportEvent::Message(msg))
@@ -139,7 +145,13 @@ impl ConnectClient {
                                 break;
                             }
                         }
-                        Ok(Message::Ping(_)) => ws.flush()?,
+                        Ok(Message::Ping(_)) => {
+                            received = Instant::now();
+                            ws.flush()?;
+                        }
+                        Ok(Message::Pong(_)) => {
+                            received = Instant::now();
+                        }
                         Ok(Message::Close(_)) => break,
                         Ok(_) => {}
                         Err(tungstenite::Error::Io(e))
@@ -174,7 +186,17 @@ impl ConnectClient {
         }
     }
     pub fn send(&self, message: ClientMessage) -> bool {
-        !self.stopped.load(Ordering::Acquire) && self.outgoing.try_send(message).is_ok()
+        let sent = !self.stopped.load(Ordering::Acquire) && self.outgoing.try_send(message).is_ok();
+        if !sent {
+            // Control loss must become an observable disconnect, not a silent
+            // dropped claim/ack/state that leaves the shell awaiting a reply.
+            if let Ok(socket) = self.socket.lock()
+                && let Some(stream) = socket.as_ref()
+            {
+                let _ = stream.shutdown(Shutdown::Both);
+            }
+        }
+        sent
     }
 }
 impl Drop for ConnectClient {

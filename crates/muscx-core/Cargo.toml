@@ -8,7 +8,7 @@ description = "Shared Rust core for muscx (OpenSubsonic client, domain model, qu
 [features]
 default = ["client", "artwork"]
 client = ["dep:anyhow", "dep:reqwest", "dep:md5"]
-artwork = ["dep:image"]
+artwork = ["dep:image", "dep:anyhow"]
 
 [dependencies]
 anyhow = { version = "1", optional = true }

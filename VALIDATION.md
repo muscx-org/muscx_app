@@ -1,3 +1,19 @@
+# Validation — 2026-12-26 desktop release remediation
+
+The full finding-by-finding implementation record and remaining owner/hardware gates are in [DESKTOP_RELEASE_REMEDIATION.md](DESKTOP_RELEASE_REMEDIATION.md). This records a release candidate; no signed stable release was published. Existing Android working-tree edits were preserved.
+
+- Formatting and strict workspace/all-target/all-feature Clippy passed. Workspace tests passed: 56 passed, 5 opt-in integrations skipped by default. The four desktop opt-in tests were separately run successfully: native controller transitions, libmpv paused load/seek/three consecutive EOFs, untrusted playback TLS rejection and synthetic credential-vault process restart. The remaining skipped integration requires Android emulator setup.
+- Native audio tests used a generated silent WAV and null output. TLS used an ephemeral self-signed localhost fixture; server-side evidence showed rejection before HTTP. No protected music was fetched or played, and no trust-store or system-volume settings changed.
+- Refreshed dependency audit passed with no reported vulnerabilities/yanked packages and 15 exact documented transitive maintenance warnings. The existing proc-macro-error2 future-compatibility notice remains. The lockfile maintenance policy is hash-bound.
+- The optimized Windows x64 release build passed in `outputs/desktop-build`. A final silent-demo walkthrough used `MUSCX_STATE_DIR=outputs/desktop-ui-check-state` resolved to an absolute path and `--demo`, bypassing saved sign-in. Home, album detail, playlist index, Settings and Queue rendered. Native keyboard navigation to Playlists/Settings/Queue worked.
+- The initial walkthrough caught virtualized rows shrinking to content width. Explicit full widths were added to general track, detail and queue rows; formatting, strict desktop Clippy and release build passed afterward. The rebuilt album detail and main/sidebar Queue views visibly filled their panes and aligned duration/action columns. Both preview runs were closed afterward.
+- While relay input had a visible caret, an individual q key inserted q without closing the panel, and Space left playback paused. The automation tool's clipboard-based multi-character input inserted a literal v; paste, full keyboard-only traversal, IME and screen-reader acceptance are not established by this walkthrough. No relay connection or production account was used.
+- Final package: `outputs/desktop-release/muscx-0.1.0-windows-x64-79b2b3a1.zip`. Executable version/x64/GUI PE validation passed. ZIP executable SHA-256 matches the freshly linked release (`1C4D36FFEBB367D04EE027728A53D6AA6C39D10D5759AFF25F89BA378593E32F`). Archive SHA-256: `E3D6441BDCDADCD06F8D6DC25A158A21F920AB1C5997BD6F15919EC2958256B2`. Notices, font licenses, dependency metadata and source/lock/version manifest are present; no native DLL or reference raster artwork is included, and dependency inventory omits developer-local paths.
+
+Real supported-server streaming/auth/transcoding, audible playback, physical media controls/sleep/output changes, two-device handoff, high-DPI/minimum-size/IME/accessibility, clean-machine installation and owner signing/publication remain release acceptance gates. Shared-core changes passed Rust workspace tests; no Android app build/device acceptance is claimed for this desktop remediation.
+
+---
+
 # Validation — 2026-12-23 workspace remediation and native Android redesign
 
 Implemented the correctness findings in `REPO_ANALYSIS.md` and restyled the native Compose Android app using the attached `muscx_android` source and its installed emulator app as references. Desktop remains GPUI. Android uses Nunito headings, Lato text, warm neutral colors, rounded cover-art cards/gradients, shared collection rows, a floating pill navigation bar and a compact player. Home, Search, Library, album details, Now Playing and Queue were checked through emulator navigation; Library now opens actual collections rather than their first item. The Home mix action truthfully shuffles the connected library; AudioMuse-AI and downloads are not implemented.
@@ -225,3 +241,73 @@ Validated on Windows with Rust 1.99.1 (MSVC) and GPUI 0.2.2.
 Live OpenSubsonic server access and streaming were not tested against a user server. HTTP behavior was checked against a local mock server. Clipboard shortcut injection through the desktop automation tool did not produce reliable modifier-key behavior, so paste/select-all are implemented but not counted as manually verified. Window resizing was not conclusively verified through the automation tool.
 
 The release was left open in demo mode. Demo controls do not play copyrighted music or require a server.
+# Validation — 2026-12-26 UI/UX remediation
+
+Implementation details and outstanding acceptance: [docs/UI_UX_REMEDIATION.md](docs/UI_UX_REMEDIATION.md).
+
+- `cargo fmt --check`: passed.
+- `cargo clippy --locked --offline --all-targets -- -D warnings`: passed. Existing incremental-cache hard-link and dependency future-compatibility notices remain.
+- `cargo test --locked --offline -p muscx_app -p muscx-core`: 52 passed, four opt-in desktop tests skipped in the ordinary run.
+- The native Windows controller test was also run explicitly with `--ignored --test-threads=1`: passed. It includes rejected playlist-write draft retention, queue occurrence preservation during ordering, adaptive panel reset, and existing account/request/playback boundaries.
+- Release compilation passed using `cargo rustc --release --locked --offline --target-dir outputs/desktop-build -p muscx_app --bin muscx_app -- -o C:\Users\Manicharan\Projects\muscx_app\outputs\ui-ux-build\muscx_app.exe`. The separate path avoids the executable lock held by the earlier running test app. Rustc emitted expected explicit-output-path warnings. Final executable: `outputs/ui-ux-build/muscx_app.exe`.
+- Opened an intermediate release in `--demo` mode with an isolated state directory. Inspected Home, the footer, album details, anchored track menus and menu arrow navigation at approximately 1440 × 960. Track rows stayed in place when the menu opened.
+- Runtime inspection caught a key-press/key-release double activation problem. Source investigation confirmed GPUI's built-in key-release click; the shared controls and popover activation were corrected, compiled and checked. Final interactive retesting was stopped by the user's physical Escape key; no further Computer Use was performed afterward.
+- Requested the live Windows accessibility tree. It still exposed native window controls only. Content-level Narrator support remains an open framework integration blocker, as documented in the remediation report.
+- The final release was launched in isolated demo mode. Its final visual acceptance, minimum-width/DPI checks, real-server playlist writes/reconnect, drag-and-drop, physical-device handoff, and performance capture were not completed. The profiling script was added but no measured performance improvement is claimed.
+
+No user server playlists, favorites or credentials were modified during validation. Demo playback remained paused and no music was downloaded or played. Existing unrelated working-tree changes were retained.
+
+---
+
+
+
+---
+
+# Validation — 2026-12-27 monochrome controls and resumed UI checks
+
+- Kept active icons white, removed borders from shared buttons, replaced the corner marks with small centered white mode/panel indicators, and used circular hover backgrounds. Favorites use a filled white heart. Mouse focus no longer leaves outlines on icons or song rows; keyboard focus uses a quiet background highlight.
+- Space toggles playback once even when a playback control has focus. The capture handler suppresses the focused control's Space-release click and ignores held-key repeats. In the running app, Space started and paused the silent demo with Repeat focused without changing Repeat mode. Typing Space in the search field inserted a space and left playback paused.
+- Tested at 1024 × 680 using `--demo --window-size=1024x680` with an isolated state directory. Home, album/playlist headers, compact search songs, Settings and the footer fit. The Continue listening title is readable. A lower-edge track popover remained inside the window without moving the track list.
+- The narrow queue opens as a drawer. Clicking its content keeps it open; clicking outside closes it. The footer remains available. Standard-width anchored menu keyboard activation/dismissal/focus return was also verified.
+- Created a demo playlist, renamed another demo playlist, used Add to playlist, dragged another song to the sidebar playlist and verified both added songs. Dragging a song to the footer queue produced success feedback and left playback paused. Selection/reordering/Undo had already passed the standard-width walkthrough. These are local demo checks, not live-server interoperability or reconnect acceptance.
+- Fixed dialog text-event handling and retained the draft list's row height so the editor scrolls instead of collapsing its songs. At minimum height, all five demo rows retain their height and scrolling reveals Save/Cancel. Escape closes the editor and returns focus. Custom text inputs and the dialog boundary controls now register their stored focus handles as Tab stops; the final build verified a single Tab moves from Name to Description.
+- ReplayGain opened an explicit choice menu; Down then Enter selected Track gain, updated the label, closed the menu once and returned focus. Stable action tooltips avoid stale on/off wording; visibly labeled buttons no longer show duplicate value tooltips.
+- Final source: formatting and strict all-target Clippy passed. Core/desktop tests: 52 passed, four opt-in desktop tests skipped in the ordinary run. The native Windows controller integration was explicitly rerun and passed. The optimized release was rebuilt at `outputs/ui-ux-build/muscx_app.exe` using the command in the preceding UI/UX entry. Existing dependency future-compatibility and incremental hard-link notices remain.
+- Closed only the isolated test windows. A separately running user app was left untouched. No user server playlists, favorites, credentials, Windows sound output or system volume were changed. Demo transport controls were exercised silently; no user music was fetched or played.
+
+Two short process-counter baselines were captured on the small demo before the final focus-handle/tooltip-only adjustments. Exact executable identity and one-second samples are retained in `outputs/ui-ux-paused-visible.json` and `outputs/ui-ux-paused-minimized.json`. CPU is expressed as a percentage of one logical core, not whole-machine utilization. These are single-run observations, not performance budgets or evidence of a performance improvement.
+
+| Scenario | Sample duration | CPU, one core | Peak sampled working set | Peak sampled private memory |
+| --- | --- | --- | --- | --- |
+| Paused, visible | 15.20 s | 1.65% | 75.5 MiB | 83.6 MiB |
+| Paused, minimized | 15.21 s | 1.03% | 75.4 MiB | 83.6 MiB |
+
+Narrator/content accessibility, 125/150/200% DPI and multilingual/IME/paste acceptance, a large real library and slow/disconnected server matrix, live playlist writes/reconnect, physical-device handoff, and end-to-end frame-time profiling remain open. See [docs/UI_UX_REMEDIATION.md](docs/UI_UX_REMEDIATION.md).
+
+
+---
+
+# Validation — 2026-12-27 playlist details and ellipses follow-up
+
+- Replaced hard clipping on constrained titles/metadata with single-line ellipses. Artist links retain bounded widths, visibility, and navigation. Verified visible ellipses on narrow library labels, playlist/album names and artist credits at 1024 × 680; short artist credits remain visible in song rows, cards, the sidebar and footer.
+- Playlist entries now fill their available row width. Clicked the far-right end of the main playlist index row (well beyond the short title) and opened its details. Also verified a click beyond the title near the right edge of the sidebar row in the optimized 1440 × 960 app. Panel padding remains outside the row.
+- Removed the standalone Edit playlist button and the old track draft/reorder/delete editor. The playlist three-dot menu opens Edit details with cover preview, Name, multiline Description and Save. No Make private control is present. The dialog fits both tested window sizes.
+- In isolated demo mode, changed the name, used Tab to focus Description, inserted a line break and text, and saved. The header displayed both updated values. Escape dismisses the dialog. Description text wraps and unfocused inputs show the beginning of their text.
+- The playlist track menu exposes Remove from this playlist. Removing its first occurrence updated the visible tracks, cover collage, count and duration from five songs to four; the active footer song, paused position and favorite stayed unchanged. Filtering/sorting retain the source playlist indices, including duplicate song IDs. Fresh server order is checked before index-based removal; this check is not an atomic protocol transaction.
+- `cargo fmt --all -- --check`, strict all-target Clippy, and `git diff --check`: passed. Core/desktop tests: 54 passed, four opt-in desktop tests skipped in the ordinary run. The native controller test was explicitly run and passed, including rejected-removal preservation, contextual menu actions, playback/favorites preservation, and multiline Unicode metadata edits without changing playlist contents, ownership or visibility.
+- Optimized release build passed using the explicit output command recorded above; final executable: `outputs/ui-ux-build/muscx_app.exe`. Inspected that build at 1440 × 960, including the full-width sidebar row, playlist action menu, visible artist metadata, and simplified dialog. Existing incremental hard-link and dependency future-compatibility notices remain.
+- Closed only the isolated debug/release test apps. The separately running installed app was left untouched. These checks used local demo data; no real server playlist, favorites, credentials or system audio settings were changed. Live-server writes/reconnect and the broader acceptance gaps in the remediation report remain unverified.
+
+
+---
+
+# Validation — 2026-12-27 terminal startup Unicode crash
+
+- Confirmed PowerShell resolves `muscx_app` to `C:\Users\Manicharan\.cargo\bin\muscx_app.exe`. Its application log showed repeated startup panics. Reproduced the failure in a debug build using an isolated copy of local startup state, with server queue writes disabled in that copy. The process exited with `-1073740791`.
+- Opt-in Rust diagnostics identified `gpui-0.2.2/src/platform/windows/direct_write.rs:595`: byte index 3 split a Unicode hyphen. GPUI's plain-text layout measurement captures mutable font runs, truncates them for ellipses, then reuses those shortened runs against the original text during another width measurement.
+- Added `label.rs` for plain app labels. Each measurement starts with runs matching the original UTF-8 text, then applies truncation locally. Ellipses, inherited typography, wrapping, line clamps and alignment remain supported. Artist credits use natural inline widths again. No dependency cache was modified.
+- Persistent diagnostics now record the panic's source location without its payload. Setting `MUSCX_DEBUG_PANICS=1` opts into Rust's normal console panic/backtrace output; that output is excluded from the persistent event log.
+- Native Unicode regression test passed: the same measurement closure is reused at narrow and wide widths for Unicode hyphens, emoji, CJK, Tamil, Hindi, combining marks and multiline descriptions. Wider remeasurement restores the complete original text. The native controller test also passed; the ordinary core/desktop suite passed 54 tests, with five opt-in tests ignored. Formatting and strict all-target Clippy passed.
+- The repaired debug build connected to the existing library, restored the paused footer/queue, displayed artwork and ellipses, and remained open without a new panic or stderr output. This check used copied startup state and did not play audio or edit a server playlist. The diagnostic app was then closed.
+- Optimized release compilation passed. Backed up the old terminal executable to `outputs/terminal-startup-backup/muscx_app-before-unicode-fix.exe`, updated `.cargo/bin/muscx_app.exe`, and verified its SHA-256 matches `target/release/muscx_app.exe`. The previous linked build at `outputs/ui-ux-build/muscx_app.exe` was also updated.
+- Launched the executable returned by PowerShell `Get-Command muscx_app` with normal saved state and no demo override. It stayed running, reconnected to the existing library and rendered Home, history, natural artist credits, ellipses and the paused player. No new startup panic or stderr output was recorded. Left the repaired installed app open.

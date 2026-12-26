@@ -8,3 +8,6 @@
 /android-native/local.properties
 /android-native/app/src/main/jniLibs/
 **/.idea/
+**/keystore.properties
+*.jks
+*.keystore
