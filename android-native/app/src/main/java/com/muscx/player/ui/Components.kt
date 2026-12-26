@@ -80,6 +80,7 @@ fun CoverArt(
     size: Dp,
     cornerRadius: Dp = MuscxRadius.Art,
     modifier: Modifier = Modifier,
+    imageAlignment: Alignment = Alignment.Center,
 ) {
     var bitmap by remember(coverId) { mutableStateOf<ImageBitmap?>(vm.cachedCover(coverId)) }
     LaunchedEffect(coverId) {
@@ -111,6 +112,7 @@ fun CoverArt(
                 bitmap = img,
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
+                alignment = imageAlignment,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {

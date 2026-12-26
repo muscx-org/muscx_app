@@ -997,7 +997,7 @@ fun CollectionDetailScreen(
 
     val listState = rememberLazyListState()
     val screenWidthDp = LocalConfiguration.current.screenWidthDp.dp
-    val heroArtHeight = (screenWidthDp * 0.68f).coerceAtMost(290.dp)
+    val heroArtHeight = screenWidthDp
     val density = LocalDensity.current
     val heroPx = with(density) { heroArtHeight.toPx() }.coerceAtLeast(1f)
     val scrollOffset =
@@ -1006,7 +1006,7 @@ fun CollectionDetailScreen(
         } else {
             heroPx
         }
-    val collapse = (scrollOffset / (heroPx * 0.78f)).coerceIn(0f, 1f)
+    val collapse = (scrollOffset / (heroPx * 0.72f)).coerceIn(0f, 1f)
     var menuOpen by remember { mutableStateOf(false) }
     var sheetTrack by remember { mutableStateOf<Pair<Int, FfiTrack>?>(null) }
     var showRenameDialog by remember { mutableStateOf(false) }
@@ -1020,10 +1020,13 @@ fun CollectionDetailScreen(
             contentPadding = PaddingValues(bottom = bottomChromePadding()),
         ) {
             item {
-                Column(modifier = Modifier.fillMaxWidth().background(heroBase)) {
+                Box(modifier = Modifier.fillMaxWidth().background(heroBase)) {
+                    // Full-width square artwork aligned from the very top edge so top details stay visible.
                     Box(
                         modifier =
-                            Modifier.fillMaxWidth().height(heroArtHeight).clip(RoundedCornerShape(0.dp))
+                            Modifier.fillMaxWidth()
+                                .height(heroArtHeight)
+                                .clip(RoundedCornerShape(0.dp))
                     ) {
                         CoverArt(
                             vm = vm,
@@ -1031,6 +1034,7 @@ fun CollectionDetailScreen(
                             title = title,
                             size = heroArtHeight,
                             cornerRadius = 0.dp,
+                            imageAlignment = Alignment.TopCenter,
                             modifier =
                                 Modifier.fillMaxSize().graphicsLayer {
                                     translationY = scrollOffset * 0.42f
@@ -1040,28 +1044,33 @@ fun CollectionDetailScreen(
                                     alpha = 1f - collapse * 0.65f
                                 },
                         )
+                        // Gradient begins cleanly at 50% of the artwork height.
                         Box(
                             modifier =
                                 Modifier.fillMaxSize()
                                     .background(
                                         Brush.verticalGradient(
                                             0.0f to Color.Transparent,
-                                            0.22f to Color.Transparent,
-                                            0.48f to heroBase.copy(alpha = 0.25f),
-                                            0.82f to heroBase.copy(alpha = 0.88f),
+                                            0.50f to Color.Transparent,
+                                            0.78f to heroBase.copy(alpha = 0.72f),
                                             1.0f to heroBase,
                                         )
                                     )
                         )
                     }
 
+                    // Title block begins at 61.8% (golden ratio) of the artwork height.
                     Column(
                         modifier =
                             Modifier.fillMaxWidth()
-                                .offset(y = (-36).dp)
-                                .padding(horizontal = 20.dp),
+                                .padding(
+                                    top = heroArtHeight * 0.618f,
+                                    start = 20.dp,
+                                    end = 20.dp,
+                                    bottom = 16.dp,
+                                ),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1069,12 +1078,20 @@ fun CollectionDetailScreen(
                         ) {
                             Text(
                                 title,
-                                style = MaterialTheme.typography.displaySmall,
+                                style =
+                                    MaterialTheme.typography.displaySmall.copy(
+                                        fontSize = 32.sp,
+                                        lineHeight = 36.sp,
+                                    ),
                                 textAlign = TextAlign.Center,
                             )
                             Text(
                                 text = primaryLine,
-                                style = MaterialTheme.typography.titleSmall,
+                                style =
+                                    MaterialTheme.typography.titleSmall.copy(
+                                        fontSize = 20.sp,
+                                        lineHeight = 24.sp,
+                                    ),
                                 color = MuscxColors.Primary,
                                 textAlign = TextAlign.Center,
                                 modifier =
@@ -1095,7 +1112,11 @@ fun CollectionDetailScreen(
                                         } else {
                                             "Album${album?.year?.takeIf { it > 0u }?.let { " · $it" }.orEmpty()}"
                                         },
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style =
+                                        MaterialTheme.typography.labelMedium.copy(
+                                            fontSize = 12.sp,
+                                            lineHeight = 16.sp,
+                                        ),
                                 )
                                 if (badge != null) {
                                     Text(
@@ -1103,6 +1124,8 @@ fun CollectionDetailScreen(
                                         style =
                                             MaterialTheme.typography.labelSmall.copy(
                                                 fontFamily = FontFamily.Monospace,
+                                                fontSize = 12.sp,
+                                                lineHeight = 16.sp,
                                                 color = MuscxColors.OnSurface,
                                             ),
                                         modifier =
