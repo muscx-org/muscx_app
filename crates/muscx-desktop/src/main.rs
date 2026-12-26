@@ -3,6 +3,7 @@
     windows_subsystem = "windows"
 )]
 
+mod accessibility;
 mod app;
 mod artwork;
 mod audio;
@@ -127,7 +128,10 @@ fn main() {
                     }
                     let view = cx.new(app::Muscx::new);
                     #[cfg(target_os = "windows")]
-                    view.update(cx, |view, _| view.init_media_controls(window));
+                    view.update(cx, |view, _| {
+                        view.init_media_controls(window);
+                        view.init_accessibility(window);
+                    });
                     window.focus(&view.read(cx).focus);
                     view
                 },

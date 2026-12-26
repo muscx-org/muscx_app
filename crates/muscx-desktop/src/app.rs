@@ -506,6 +506,8 @@ pub struct Muscx {
     persist_sign_in: bool,
     #[cfg(target_os = "windows")]
     media_controls: Option<crate::media_controls::MediaControls>,
+    #[cfg(target_os = "windows")]
+    accessibility: Option<crate::accessibility::AccessibilityBridge>,
     last_tick: Instant,
     last_query: String,
     query_changed: Instant,
@@ -763,6 +765,8 @@ impl Muscx {
             persist_sign_in: restore_credentials,
             #[cfg(target_os = "windows")]
             media_controls: None,
+            #[cfg(target_os = "windows")]
+            accessibility: None,
             last_tick: Instant::now(),
             last_query: String::new(),
             query_changed: Instant::now(),
@@ -1325,6 +1329,8 @@ impl Muscx {
     fn tick(&mut self, cx: &mut Context<Self>) {
         #[cfg(target_os = "windows")]
         self.poll_media_controls();
+        #[cfg(target_os = "windows")]
+        self.poll_accessibility(cx);
         let elapsed = self.last_tick.elapsed().as_secs_f64();
         self.last_tick = Instant::now();
         let mut changed = false;
@@ -3017,6 +3023,95 @@ impl Muscx {
             );
         }
         self.store.save(&self.saved_state);
+    }
+    #[cfg(target_os = "windows")]
+    pub fn init_accessibility(&mut self, window: &Window) {
+        match crate::accessibility::AccessibilityBridge::new(window) {
+            Ok(bridge) => self.accessibility = Some(bridge),
+            Err(error) => eprintln!("Windows UI Automation bridge unavailable: {error}"),
+        }
+    }
+    #[cfg(target_os = "windows")]
+    fn poll_accessibility(&mut self, cx: &mut Context<Self>) {
+        use crate::accessibility::{A11yAction, A11ySnapshot};
+        let actions = self
+            .accessibility
+            .as_ref()
+            .map(|a| a.drain())
+            .unwrap_or_default();
+        for action in actions {
+            match action {
+                A11yAction::PlayPause => self.toggle_play(),
+                A11yAction::Previous => self.previous(),
+                A11yAction::Next => self.next(),
+                A11yAction::ToggleShuffle => {
+                    self.shuffle = !self.shuffle;
+                    self.checkpoint();
+                }
+                A11yAction::CycleRepeat => {
+                    self.repeat = (self.repeat + 1) % 3;
+                    self.checkpoint();
+                }
+                A11yAction::ToggleMute => {
+                    self.muted = !self.muted;
+                    if let Some(a) = &self.audio {
+                        let _ = a.command(&["set", "mute", if self.muted { "yes" } else { "no" }]);
+                    }
+                    self.checkpoint();
+                }
+                A11yAction::ToggleFavoriteCurrent => {
+                    if let Some(id) = self.queue.now().map(|t| t.id.clone()) {
+                        self.favorite(id);
+                    }
+                }
+                A11yAction::OpenHome => self.navigate(Page::Home, cx),
+                A11yAction::OpenSearch => self.navigate(Page::Search, cx),
+                A11yAction::OpenLibrary => self.navigate(Page::Albums, cx),
+                A11yAction::OpenSettings => self.toggle_page(Page::Settings, cx),
+                A11yAction::ToggleQueue => self.toggle_page(Page::Playing, cx),
+                A11yAction::ToggleDevices => {
+                    self.devices_open = !self.devices_open;
+                }
+                A11yAction::ToggleLyrics => self.toggle_page(Page::Lyrics, cx),
+                A11yAction::Back => self.back(cx),
+            }
+            cx.notify();
+        }
+        if let Some(bridge) = &mut self.accessibility {
+            let page_label = match &self.page {
+                Page::Home => "Home",
+                Page::Albums => "Albums",
+                Page::Playlists => "Playlists",
+                Page::Songs => "Songs",
+                Page::Album(_) => "Album",
+                Page::Artists => "Artists",
+                Page::Playlist(_) => "Playlist",
+                Page::Search => "Search",
+                Page::Favorites => "Favorites",
+                Page::Discover => "Discover",
+                Page::Playing => "Now Playing",
+                Page::Lyrics => "Lyrics",
+                Page::Connect => "Connect",
+                Page::Settings => "Settings",
+            };
+            let current = self.queue.now();
+            let now_playing = current.map(|t| (t.title.as_str(), t.artist.as_str()));
+            let is_fav = current.is_some_and(|t| self.favorites.contains(&t.id));
+            let snapshot = A11ySnapshot::build(
+                page_label,
+                now_playing,
+                self.playing,
+                self.volume,
+                self.muted,
+                self.shuffle,
+                self.repeat,
+                is_fav,
+                !self.history.is_empty(),
+                &self.status,
+                self.error,
+            );
+            bridge.update(snapshot);
+        }
     }
     #[cfg(target_os = "windows")]
     pub fn init_media_controls(&mut self, window: &Window) {
