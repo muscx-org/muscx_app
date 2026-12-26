@@ -59,4 +59,37 @@ class DispersedShuffleTest {
         assertTrue(DispersedShuffle.indices(emptyList(), 1L).isEmpty())
         assertEquals(listOf(0), DispersedShuffle.indices(listOf("a"), 1L))
     }
+
+    @Test
+    fun selectDiverseMixBuildsFiftyUniqueTracksAcrossAlbums() {
+        val albums =
+            (0 until 30).map { a ->
+                (0 until 4).map { t ->
+                    track("al$a-t$t", "Artist $a", "ar-$a").copy(albumId = "al-$a")
+                }
+            }
+        val mix = DispersedShuffle.selectDiverseMix(albums, target = 50, seed = 123L)
+        assertEquals(50, mix.size)
+        assertEquals(50, mix.map { it.id }.toSet().size)
+        // With 30 albums and 2 tracks per album first pass, should span at least 20 distinct artists.
+        assertTrue(
+            "Expected diverse artists, got ${mix.map { it.artistId }.toSet().size}",
+            mix.map { it.artistId }.toSet().size >= 20,
+        )
+    }
+
+    @Test
+    fun selectDiverseMixFillsFromOverflowWhenFewAlbumsExist() {
+        val singleBigAlbum =
+            listOf((0 until 60).map { t -> track("t-$t", "Artist", "ar-1").copy(albumId = "al-1") })
+        val mix = DispersedShuffle.selectDiverseMix(singleBigAlbum, target = 50, seed = 9L)
+        assertEquals(50, mix.size)
+    }
+
+    @Test
+    fun selectDiverseMixReturnsAllAvailableWhenLibrarySmallerThanTarget() {
+        val small = listOf(listOf(track("only", "Solo", "ar-1")))
+        val mix = DispersedShuffle.selectDiverseMix(small, target = 50, seed = 5L)
+        assertEquals(1, mix.size)
+    }
 }

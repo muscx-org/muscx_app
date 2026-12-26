@@ -633,16 +633,49 @@ class MuscxViewModel(context: Context) : ViewModel() {
         }
     }
 
-    fun shuffleLibrary() {
+    fun shuffleLibrary(targetCount: Int = 50) {
         val c = client ?: return
+        toast("Building a $targetCount-song mix…", false)
         requests.scope.launch {
-            val album =
-                _ui.value.randomAlbums.randomOrNull()
-                    ?: _ui.value.albums.randomOrNull()
-                    ?: return@launch
-            val loaded = requests.io { runCatching { c.album(album.id) } }
+            val loaded = requests.io {
+                runCatching {
+                    val freshRandom = runCatching { c.albums("random", 40u) }.getOrDefault(emptyList())
+                    val fallbackPool = (_ui.value.randomAlbums + _ui.value.albums).shuffled()
+                    val candidateIds =
+                        (freshRandom.map { it.id } + fallbackPool.map { it.id }).distinct()
+                    val albumTracks = ArrayList<List<FfiTrack>>()
+                    val seenTracks = HashSet<String>()
+                    // Fetch random albums in small batches until we have enough unique songs to
+                    // build a genuinely diverse 50-track mix (preferring ~2 tracks per album).
+                    var batchStart = 0
+                    val desiredUnique = (targetCount * 2).coerceAtLeast(targetCount)
+                    while (batchStart < candidateIds.size && seenTracks.size < desiredUnique) {
+                        val batch =
+                            candidateIds.subList(
+                                batchStart,
+                                (batchStart + 8).coerceAtMost(candidateIds.size),
+                            )
+                        batchStart += batch.size
+                        for (id in batch) {
+                            val tracks = runCatching { c.album(id).tracks }.getOrDefault(emptyList())
+                            if (tracks.isNotEmpty()) {
+                                albumTracks.add(tracks)
+                                tracks.forEach { seenTracks.add(it.id) }
+                            }
+                        }
+                        if (albumTracks.size >= 25 && seenTracks.size >= targetCount) break
+                    }
+                    DispersedShuffle.selectDiverseMix(albumTracks, target = targetCount)
+                }
+            }
             loaded
-                .onSuccess { playShuffled(it.tracks) }
+                .onSuccess { mix ->
+                    if (mix.isEmpty()) {
+                        toast("No tracks found in your library", true)
+                    } else {
+                        playShuffled(mix)
+                    }
+                }
                 .onFailure { toast("Could not load a mix from your library", true) }
         }
     }

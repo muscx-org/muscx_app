@@ -80,4 +80,43 @@ object DispersedShuffle {
         val keys = tracks.map { bucketKey(it) }
         return indices(keys, seed).map { tracks[it] }
     }
+
+    /**
+     * Picks up to [target] unique tracks across multiple albums for a diverse library mix:
+     * round-robins up to [perAlbumFirstPass] random tracks from each album first, then fills any
+     * remaining slots from leftover tracks before applying [shuffle].
+     */
+    fun selectDiverseMix(
+        albumTracks: List<List<FfiTrack>>,
+        target: Int = 50,
+        perAlbumFirstPass: Int = 2,
+        seed: Long = System.nanoTime(),
+    ): List<FfiTrack> {
+        if (target <= 0 || albumTracks.isEmpty()) return emptyList()
+        val seenIds = LinkedHashSet<String>()
+        val selected = ArrayList<FfiTrack>(target)
+        val overflow = ArrayList<FfiTrack>()
+
+        for (tracks in albumTracks) {
+            if (tracks.isEmpty()) continue
+            val randomized = shuffle(tracks, seed xor tracks.first().albumId.hashCode().toLong())
+            var taken = 0
+            for (tr in randomized) {
+                if (!seenIds.add(tr.id)) continue
+                if (taken < perAlbumFirstPass && selected.size < target) {
+                    selected.add(tr)
+                    taken++
+                } else {
+                    overflow.add(tr)
+                }
+            }
+        }
+        if (selected.size < target && overflow.isNotEmpty()) {
+            for (tr in shuffle(overflow, seed xor 0x51A7_BEEFL)) {
+                if (selected.size >= target) break
+                selected.add(tr)
+            }
+        }
+        return shuffle(selected, seed)
+    }
 }
