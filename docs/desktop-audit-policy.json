@@ -77,5 +77,15 @@
       "version": "5.15.1"
     }
   ],
-  "note": "Exact unmaintained transitive versions retained pending GPUI/upstream migration. No vulnerability or yanked-package exception is granted."
+  "note": "Exact unmaintained transitive versions retained pending GPUI/upstream migration. No vulnerability or yanked-package exception is granted.",
+  "reviewedNonShippingAdvisories": [
+    {
+      "id": "RUSTSEC-2026-0724",
+      "name": "zbus",
+      "version": "5.19.0",
+      "target": "x86_64-pc-windows-msvc",
+      "reason": "GPUI Linux/FreeBSD D-Bus dependencies only; cargo metadata must prove absence from the full Windows workspace graph on every audit. Linux desktop release remains blocked pending upstream migration.",
+      "upstream": "https://github.com/z-galaxy/zbus/pull/2251"
+    }
+  ]
 }

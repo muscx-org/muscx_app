@@ -1,5 +1,26 @@
 # Desktop dependency review
 
+## Windows alpha review, 2026-12-27
+
+A refreshed full-lockfile scan reports **RUSTSEC-2026-0724 in zbus 5.19.0**,
+through GPUI's Linux/FreeBSD ashpd/oo7 dependencies. It is not fixed in this
+checkout. The supported Windows x64 workspace graph excludes zbus entirely.
+The alpha policy records only this exact advisory/package/version/target tuple;
+on every audit, Cargo's platform-filtered, all-feature workspace metadata must
+independently prove it is absent. If it enters the Windows graph, metadata fails,
+the lockfile changes, or another advisory appears, the audit fails. The original
+finding remains visible in the full JSON report alongside the target assessment.
+Linux desktop release remains blocked pending a migration to patched upstream
+dependencies. See the [upstream fix](https://github.com/z-galaxy/zbus/pull/2251).
+
+`scripts/test-desktop-audit.ps1` covers admission of the exact non-shipping tuple,
+rejection when it enters the Windows graph, invalid metadata, unknown findings,
+changed lockfiles and malformed audit reports. Existing maintenance-warning
+approvals are unchanged. The earlier zero-vulnerability snapshot below predates
+this advisory.
+
+## Earlier review
+
 Revalidated 2026-12-27 against Cargo.lock SHA-256 `5364CE1F5A45D42B8DC1213060C3750DA085755107C7230FB63BF4CBA3BA0A27` and refreshed RustSec database commit `3efcfee55d810116c8a14adfd04077b56cf006b0`: zero reported vulnerabilities and the same 15 approved maintenance-warning tuples. The hash policy was deliberately synchronized without adding advisory exceptions. `scripts/test-desktop-audit.ps1` exercises lockfile/advisory rejection and malformed-report rejection using isolated synthetic fixtures.
 
 The fresh RustSec audit found three advisories against `serde_json 1.0.154`: [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html), [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html), and [RUSTSEC-2026-0659](https://rustsec.org/advisories/RUSTSEC-2026-0659.html). The lockfile now uses patched `serde_json 1.0.157`. Yanked serde/serde_core/serde_derive, pin-project-lite and sha2 entries were also replaced with compatible versions.
