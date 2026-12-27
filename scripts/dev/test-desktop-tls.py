@@ -20,6 +20,7 @@ listener.listen()
 listener.settimeout(0.2)
 port = listener.getsockname()[1]
 stop = threading.Event()
+finished = threading.Event()
 errors, requests = [], []
 
 
@@ -34,15 +35,20 @@ def serve():
         stream.settimeout(5)
         try:
             with context.wrap_socket(stream, server_side=True) as tls:
-                requests.append(tls.recv(4096))
+                data = tls.recv(4096)
+                if not data:
+                    errors.append("TLS peer closed before sending application data")
+                    continue
+                requests.append(data)
                 tls.sendall(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
         except ssl.SSLError as error:
             # Windows TLS backends can abort without an OpenSSL reason name.
             errors.append(str(error))
-        except OSError:
-            pass
+        except OSError as error:
+            errors.append(str(error))
         finally:
             stream.close()
+            finished.set()
 
 
 thread = threading.Thread(target=serve, daemon=True)
@@ -59,8 +65,21 @@ try:
         with trusted.wrap_socket(stream, server_hostname="127.0.0.1") as tls:
             tls.sendall(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
             assert tls.recv(4096).startswith(b"HTTP/1.1 404"), "TLS fixture is unhealthy"
+    assert finished.wait(5), "Trusted control request did not finish"
     assert len(requests) == 1 and not errors
     requests.clear()
+    finished.clear()
+
+    # Exercise the EOF behavior seen on hosted Windows: a completed TLS session
+    # closed without bytes is not an HTTP request. Synchronize before resetting
+    # the observations so neither control can contaminate the libmpv check.
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as stream:
+        with trusted.wrap_socket(stream, server_hostname="127.0.0.1"):
+            pass
+    assert finished.wait(5), "Empty TLS control did not finish"
+    assert errors and not requests, "Empty TLS close was classified as HTTP"
+    errors.clear()
+    finished.clear()
 
     result = subprocess.run(
         ["cargo", "test", "--workspace", "--all-features", "--locked", "--offline",
@@ -74,7 +93,7 @@ try:
     # TLS 1.3 can complete the server side before the client's certificate
     # validation alert arrives. Require the observed SSL abort before HTTP,
     # rather than a backend-specific alert name or server handshake state.
-    assert not requests, "Untrusted TLS certificate was accepted"
+    assert not requests, f"Untrusted TLS peer sent application data: {requests!r}"
     print("Verified: untrusted certificate rejected before any HTTP request.")
 finally:
     stop.set()

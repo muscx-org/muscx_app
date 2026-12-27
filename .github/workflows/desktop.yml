@@ -116,7 +116,8 @@ jobs:
           "runtime-policy-sha256=$((Get-FileHash -LiteralPath packaging/desktop-runtime.json -Algorithm SHA256).Hash)" >> $env:GITHUB_OUTPUT
           "compiler-policy-sha256=$((Get-FileHash -LiteralPath packaging/inno-setup.json -Algorithm SHA256).Hash)" >> $env:GITHUB_OUTPUT
       - name: Cache Cargo downloads and build dependencies
-        uses: actions/cache@v6
+        id: cargo-cache
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry
@@ -144,10 +145,10 @@ jobs:
             cargo test -p muscx_app --locked $test -- --ignored --test-threads=1
             if ($LASTEXITCODE -ne 0) { throw "Native controller regression failed: $test" }
           }
-      - name: Build Windows release executable
-        run: cargo build --release -p muscx_app --locked
       - name: Test pinned runtime playback and TLS rejection
         run: ./scripts/test-desktop-audio.ps1 -RuntimePath (Join-Path $env:MUSCX_RUNTIME_DIRECTORY 'libmpv-2.dll')
+      - name: Build Windows release executable
+        run: cargo build --release -p muscx_app --locked
       - name: Package and verify the portable release
         run: |
           $archive = ./scripts/package-desktop.ps1 -SkipBuild -RuntimeDirectory $env:MUSCX_RUNTIME_DIRECTORY
@@ -175,3 +176,13 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 30
+      - name: Preserve Cargo cache even if a later validation fails
+        if: ${{ always() && !cancelled() && steps.cargo-cache.outputs.cache-primary-key != '' && steps.cargo-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/debug
+            target/release
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
