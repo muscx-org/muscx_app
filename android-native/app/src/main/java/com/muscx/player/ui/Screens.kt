@@ -69,10 +69,12 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -1044,15 +1046,18 @@ fun CollectionDetailScreen(
                                     alpha = 1f - collapse * 0.65f
                                 },
                         )
-                        // Gradient begins cleanly at 50% of the artwork height.
+                        // Subtle top scrim for bright covers + bottom gradient starting at 50%
+                        // and ramping steeper behind the title for legibility.
                         Box(
                             modifier =
                                 Modifier.fillMaxSize()
                                     .background(
                                         Brush.verticalGradient(
-                                            0.0f to Color.Transparent,
+                                            0.0f to Color.Black.copy(alpha = 0.38f),
+                                            0.18f to Color.Transparent,
                                             0.50f to Color.Transparent,
-                                            0.78f to heroBase.copy(alpha = 0.72f),
+                                            0.64f to heroBase.copy(alpha = 0.56f),
+                                            0.80f to heroBase.copy(alpha = 0.88f),
                                             1.0f to heroBase,
                                         )
                                     )
@@ -1070,11 +1075,11 @@ fun CollectionDetailScreen(
                                     bottom = 16.dp,
                                 ),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
                                 title,
@@ -1082,6 +1087,12 @@ fun CollectionDetailScreen(
                                     MaterialTheme.typography.displaySmall.copy(
                                         fontSize = 32.sp,
                                         lineHeight = 36.sp,
+                                        shadow =
+                                            Shadow(
+                                                color = Color.Black.copy(alpha = 0.45f),
+                                                offset = Offset(0f, 2f),
+                                                blurRadius = 10f,
+                                            ),
                                     ),
                                 textAlign = TextAlign.Center,
                             )
@@ -1137,6 +1148,7 @@ fun CollectionDetailScreen(
                             }
                         }
 
+                        SpacerH(8.dp)
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
