@@ -1,0 +1,7 @@
+Muscx is a personal music player for Windows x64.
+
+This installer includes the official mpv 0.42.0 GPL audio runtime. The application's source license and native runtime licenses are recorded separately in the installed LICENSE and licenses directories. Runtime provenance and source references are in licenses\libmpv\README.md.
+
+Alpha builds are experimental and unsigned. Use a matching client and relay revision for experimental Connect functionality.
+
+Installation is for the current Windows user. Uninstall removes application files and shortcuts while retaining your saved library settings, recovery queue and sign-in. To remove saved sign-in, sign out inside Muscx before uninstalling.

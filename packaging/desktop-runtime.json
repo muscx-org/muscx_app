@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "name": "libmpv",
+  "version": "0.42.0",
+  "platform": "windows-x64",
+  "license": "GPLv3 (upstream release designation)",
+  "archiveUrl": "https://github.com/mpv-player/mpv/releases/download/v0.42.0/libmpv-v0.42.0-x86_64-w64-mingw32-gpl.zip",
+  "archiveSha256": "b99e0d183024ae479d1b36a93fa262c0297dfb025b99715b98da377ffb6c2913",
+  "files": [
+    {
+      "source": "libmpv-2.dll",
+      "path": "libmpv-2.dll",
+      "sha256": "59d68b9670699b30d2c3d47bd29b1856dbde92ade136fa57711413a5c3e07b10"
+    },
+    {
+      "source": "LICENSE.GPL",
+      "path": "licenses/libmpv/LICENSE.GPL",
+      "sha256": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6"
+    },
+    {
+      "source": "libbluray-awt-j2se-1.5.1.jar",
+      "path": "libbluray-awt-j2se-1.5.1.jar",
+      "sha256": "6783365f9766f08c0a16e478629ecb9638c0ce50e6624bb4a7ebd7dc59559383"
+    },
+    {
+      "source": "libbluray-j2se-1.5.1.jar",
+      "path": "libbluray-j2se-1.5.1.jar",
+      "sha256": "82d2235e405adfb6e2392d71f280087c1381d2ad7a54426c4c965144666b8c64"
+    }
+  ],
+  "sourceReferences": {
+    "release": "https://github.com/mpv-player/mpv/releases/tag/v0.42.0",
+    "mpv": "https://github.com/mpv-player/mpv/tree/v0.42.0",
+    "buildRecipe": "https://github.com/mpv-player/mpv/blob/v0.42.0/ci/build-mingw64-full.sh",
+    "ffmpeg": "https://github.com/FFmpeg/FFmpeg/commit/baa68e6",
+    "dependencyBuilds": "https://github.com/BtbN/FFmpeg-Builds"
+  }
+}

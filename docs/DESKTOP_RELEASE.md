@@ -4,15 +4,131 @@ The first supported desktop target is Windows 10/11 x64, using Rust 1.99.1/MSVC,
 
 Build/check: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, `cargo test --workspace --all-features --locked`, then `./scripts/package-desktop.ps1`. Use `-SkipBuild -Executable <fresh-linked-exe>` only when independently validating a release executable; an unsuccessful Cargo command is not a passed build.
 
-The ZIP contains the executable, project/third-party notices, dependency inventory, version/source manifest and audio setup script. An adjacent `.zip.sha256` file records the archive checksum. Release executables omit the unreviewed reference artwork and use typographic demo covers; development design assets remain in the checkout. It does **not** redistribute an unreviewed native audio runtime. Extract the whole ZIP into a user-writable application folder. No Rust installation is needed to run the executable. Demo mode is silent; `muscx_app.exe --demo` bypasses saved sign-in for manual UI checks. Set `MUSCX_STATE_DIR` to an absolute temporary directory before launching to isolate local state and diagnostic files during a demo check.
+## CI and delivery
+
+The existing `CI` workflow calls `.github/workflows/desktop.yml` on pull requests
+to `main`, pushes to `main`, and manual runs. The shared desktop workflow:
+
+1. Refreshes RustSec and runs the existing lockfile-bound dependency policy and
+   its rejection tests. Audit failure prevents packaging.
+2. Installs the Rust version from `rust-toolchain.toml` on Windows Server 2025
+   with MSVC/Windows SDK tooling, and caches Cargo downloads/build dependencies.
+3. Checks formatting, strict workspace Clippy and workspace tests, then runs all
+   three native controller regressions separately with isolated desktop state.
+4. Downloads the checksum-pinned official libmpv 0.42.0 x64 GPL runtime and tests
+   paused load, seek, EOF handling and invalid-certificate rejection with it.
+   Builds the Windows x64 executable, packages both, and verifies versions,
+   source commit, lockfile, runtime payload hashes, notices and archive checksum.
+   Rejection tests cover wrong tags, tampered executables/DLLs and missing notices.
+5. Builds a per-user Inno Setup installer using the checksum-pinned 7.1.1 compiler
+   in portable build-tool mode. Smoke tests install, upgrade, compare every
+   installed file with the verified ZIP, check the Start menu/uninstall entries,
+   then uninstall and confirm an unrelated user file survives.
+6. Uploads the portable ZIP, `muscx-VERSION-windows-x64-setup.exe`, their SHA-256
+   files and installer provenance JSON as one Actions artifact, retained for
+   30 days. The audit report is separate. No credentials are packaged.
+
+The `Desktop release` workflow runs when `alpha` or a `desktop-vVERSION` tag is pushed. It
+calls the same validation workflow, downloads the exact artifact by ID, rechecks
+its checksum/source identity and confirms the remote tag still names the tested
+commit. The literal **`alpha`** tag creates a published **prerelease** with the
+installer and portable files. Versioned tags create a **draft GitHub Release**.
+A rerun updates only an existing draft; it refuses to overwrite a published release. The draft
+behavior uses GitHub CLI's documented [`--draft` and `--verify-tag` options](https://cli.github.com/manual/gh_release_create).
+
+Commit and push the workflows and application changes first. Before tagging,
+keep `[workspace.package].version` in `Cargo.toml`, the desktop entries in
+`Cargo.lock`, and the string/numeric versions in
+`crates/muscx-desktop/assets/muscx.rc` synchronized. For the current version:
+
+```powershell
+git tag -a desktop-v0.1.0 -m "Muscx desktop 0.1.0"
+git push origin desktop-v0.1.0
+```
+
+Alternatively, run **Actions → Desktop release → Run workflow** and enter an
+existing `alpha` or `desktop-vVERSION` tag. Manual dispatch is available once the workflow
+is on the default branch. Both paths build the tag's source, rather than the
+branch from which the manual run was started. The pipeline uses the built-in
+`GITHUB_TOKEN`; no personal access token or signing secret is required. Only the
+delivery job requests `contents: write`.
+
+Review the resulting draft against the final acceptance gates below, sign with
+the owner's certificate if required, and publish through GitHub Releases when
+ready. Alpha publication is explicitly requested for testing and does not mark
+the build stable. Installer and application code signing remain owner operations.
+The installer is not an automatic updater.
+
+For an alpha release from a committed, tested revision:
+
+```powershell
+git tag -a alpha -m "Muscx Windows alpha"
+git push origin alpha
+```
+
+Published tags are not moved automatically. To issue a later alpha, choose a
+new versioned tag and prepare it as a prerelease after review.
+
+## Inno Setup installer
+
+`packaging/muscx.iss` installs the verified payload under
+`%LOCALAPPDATA%\Programs\Muscx` for the current user, with a Start menu shortcut,
+optional desktop shortcut, folder selection and uninstall registration. The
+stable AppId supports upgrades in the selected folder. Settings, recovery data
+and Credential Manager entries are outside the install directory and retained
+on uninstall. Sign out in Muscx first if saved sign-in should be removed.
+
+Build from an already verified ZIP:
+
+```powershell
+$setup = ./scripts/package-desktop-installer.ps1 -Archive outputs/desktop-release/muscx-0.1.0-windows-x64.zip
+```
+
+The helper downloads/verifies the official compiler and extracts it in portable
+mode under `target/installer-tools/`. No global compiler installation is needed.
+End users need no Inno Setup, Rust, Cargo or MSVC build tools.
+
+Interactive installation uses the setup executable. Unattended installation:
+
+```powershell
+.\muscx-0.1.0-windows-x64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+```
+
+`scripts/test-desktop-installer.ps1 -Installer $setup -Archive <zip>` runs the
+install/upgrade/uninstall checks on a clean account. It refuses to run if the
+same Muscx AppId is already installed and never launches Muscx. CI runs this on
+the disposable Windows runner.
+
+To repeat the package checks locally after a release build:
+
+```powershell
+$archive = ./scripts/package-desktop.ps1 -SkipBuild -RuntimeDirectory C:\libmpv
+./scripts/verify-desktop-package.ps1 -Archive $archive -RequireRuntime
+./scripts/test-desktop-package.ps1 -Archive $archive
+```
+
+Passing `-ExpectedTag desktop-vVERSION` to the verifier also enforces the tag
+version and a clean source manifest. Packaging overwrites only the derived ZIP
+and checksum for the same version; staging directories stay under `target/`.
+Use `-OutputDirectory <folder>` for a separate local candidate directory.
+Omit `-RuntimeDirectory` to download the checksum-pinned upstream archive.
+The supplied directory must contain the exact DLL, original `LICENSE.GPL` and
+both upstream `libbluray-*.jar` files listed in `packaging/desktop-runtime.json`.
+Use `-WithoutRuntime` only when deliberately building an audio-less package;
+the release workflow always requires a bundled runtime.
+
+The ZIP contains the executable, pinned libmpv DLL and upstream helpers, project/third-party notices, dependency inventory, version/source/runtime manifest and optional audio setup script. An adjacent `.zip.sha256` file records the archive checksum. Release executables omit the unreviewed reference artwork and use typographic demo covers; development design assets remain in the checkout. Extract the whole ZIP into a user-writable application folder. No Rust installation or separate libmpv installation is needed. Demo mode is silent; `muscx_app.exe --demo` bypasses saved sign-in for manual UI checks. Set `MUSCX_STATE_DIR` to an absolute temporary directory before launching to isolate local state and diagnostic files during a demo check.
 
 ## Audio setup
 
-Obtain an x64 libmpv 2 runtime from a publisher you trust. Verify the publisher's version, checksum, build configuration, dependent DLL requirements, notices and source/provenance information. Do not use a hash copied solely from the downloaded file as evidence of publisher identity.
+Normal packages include `libmpv-2.dll` next to the executable and load it automatically.
+The pinned archive and DLL were checked against the owner's working `C:\libmpv`
+installation. The runtime reports mpv v0.42.0 and FFmpeg `git-2026-11-04-baa68e6`.
+Its actual variant is **GPL**, not LGPL; see [runtime licensing and source provenance](DESKTOP_AUDIO_RUNTIME.md).
 
-Run `./setup-desktop-audio.ps1 -RuntimePath C:\path\to\libmpv-2.dll -ExpectedSha256 <independently-verified-publisher-hash>` from the extracted folder, then launch `muscx_app.exe`. The script checks hash and architecture and installs beside the executable; it does not change PATH or administrator/system directories. The app explicitly enforces TLS verification for playback. It reports a missing/incompatible audio engine visibly.
+For an intentionally audio-less package, obtain a compatible x64 libmpv runtime and verify the publisher's checksum. Run `./setup-desktop-audio.ps1 -RuntimePath C:\path\to\libmpv-2.dll -ExpectedSha256 <independently-verified-publisher-hash>` from the extracted folder. The script checks hash and architecture and copies the DLL beside the executable; it does not install extra dependent DLLs or notices. Preserve those separately when a different build requires them. The app enforces TLS verification for playback and reports a missing/incompatible audio engine visibly.
 
-Alternatively set `MUSCX_LIBMPV` to an absolute DLL path before launching. The locally tested mpv 0.42.0 DLL is only a test runtime, not an approved redistribution artifact. Its accompanying `LICENSE.GPL` is a reason to review the actual build rather than assume LGPL provenance from the app's license.
+`MUSCX_LIBMPV` remains an optional absolute-path override and takes precedence over the bundled DLL. Leave it unset when testing the shipped runtime's automatic discovery. Public redistribution still requires the runtime's corresponding-source/dependency notice review described in the bundled provenance notice; the draft workflow does not claim to complete that review.
 
 ## State, upgrade and removal
 

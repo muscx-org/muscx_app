@@ -21,6 +21,8 @@ cargo run --locked
 
 With no saved sign-in, the app opens with an offline demo library using the desktop artwork, neutral controls, cover-art gradients, black surfaces, rounded panels, and layout from Stitch. The UI uses bundled **Nunito**, a soft, rounded sans-serif, in place of the fonts in the reference screens. Demo playback advances the player and queue without producing audio; the demo does not include music files.
 
+The desktop styling also adapts the [Spotify reference from getdesign.md](https://getdesign.md/spotify/design-md): layered charcoal surfaces, shared inset album cards, pill actions, stronger library selection and an artwork-led Continue listening card. Primary actions stay neutral white. The adaptation is documented in [DESIGN.md](DESIGN.md), with native GPUI tokens in `crates/muscx-desktop/src/theme.rs`.
+
 For an optimized standalone executable:
 
 ```powershell
@@ -37,7 +39,7 @@ Click the current library pill at the top right to see the active server and use
 
 Password authentication uses the OpenSubsonic salted MD5 token scheme. A successful connection saves the server name, address, authentication token and salt (or API key) in the operating system credential vault (Windows Credential Manager on Windows). Your password itself is not saved. Sign-in restores automatically after app restarts or a shutdown and expires **30 days after connecting**; restarting does not extend it. **Settings → Sign out** removes saved sign-in. A failed network request preserves it, and **Retry saved sign-in** reconnects without re-entering credentials. Certificate validation remains enabled. Search requests and library loading run off the UI thread.
 
-Real audio requires the **libmpv 2** shared library. Set an absolute path before launching:
+Windows portable packages include the pinned official **libmpv 2** runtime beside the executable. Extract the whole ZIP and launch Muscx; no separate audio-engine installation is needed. For a source build, or to select another runtime, set an absolute path before launching:
 
 ```powershell
 $env:MUSCX_LIBMPV = 'C:\path\to\libmpv-2.dll'
@@ -133,4 +135,6 @@ Screen designs and artwork were exported from the user-specified Stitch project.
 
 ## Desktop candidate packaging
 
-Use `./scripts/package-desktop.ps1` for a Windows portable candidate with version resources, monochrome app icon, manifest, notices, dependency inventory and checksums. The package provides a hash/architecture-checked setup script for an independently obtained libmpv runtime; no unreviewed runtime is bundled. `muscx_app.exe --demo` launches silent UI checks without reading saved sign-in. Settings includes Refresh and Copy diagnostics. [Release instructions](docs/DESKTOP_RELEASE.md) explain upgrade/removal, state migration, dependencies and remaining acceptance gates.
+Use `./scripts/package-desktop.ps1` for a Windows portable candidate with version resources, monochrome app icon, manifest, notices, dependency inventory and checksums. It bundles the checksum-pinned official mpv 0.42.0 x64 GPL runtime; `-RuntimeDirectory C:\libmpv` reuses the matching local installation. Runtime payload hashes, licensing and provenance are recorded in the package. Use `-WithoutRuntime` for an intentionally audio-less candidate. `muscx_app.exe --demo` launches silent UI checks without reading saved sign-in. Settings includes Refresh and Copy diagnostics. [Release instructions](docs/DESKTOP_RELEASE.md) explain upgrade/removal, state migration, dependencies and remaining acceptance gates, including [native runtime source requirements](docs/DESKTOP_AUDIO_RUNTIME.md).
+
+GitHub Actions validates the Windows desktop app, builds the portable ZIP and an Inno Setup installer, and tests installation/upgrades/uninstall on pull requests and `main` pushes. The `alpha` tag publishes an experimental GitHub prerelease with both packages, checksums and installer metadata. Matching `desktop-vVERSION` tags prepare draft releases. See the [CI and delivery instructions](docs/DESKTOP_RELEASE.md#ci-and-delivery) for versioning, artifacts and publication.

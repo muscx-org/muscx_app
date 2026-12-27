@@ -1,0 +1,177 @@
+name: Desktop validation and package
+
+on:
+  workflow_call:
+    inputs:
+      source-ref:
+        description: Commit or tag to check out; empty uses the caller's commit.
+        type: string
+        default: ''
+      release-tag:
+        description: Optional desktop-vVERSION tag that must match the package version.
+        type: string
+        default: ''
+    outputs:
+      artifact-id:
+        description: Verified Windows package artifact from this run.
+        value: ${{ jobs.windows.outputs.artifact-id }}
+      version:
+        description: Desktop Cargo and executable version.
+        value: ${{ jobs.windows.outputs.version }}
+      source-sha:
+        description: Exact commit used by the audit and build.
+        value: ${{ jobs.audit.outputs.source-sha }}
+      runtime-policy-sha256:
+        description: Checksum of the runtime policy used by the build.
+        value: ${{ jobs.windows.outputs.runtime-policy-sha256 }}
+      compiler-policy-sha256:
+        description: Checksum of the pinned Inno Setup compiler policy.
+        value: ${{ jobs.windows.outputs.compiler-policy-sha256 }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      source-sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.source-ref || github.sha }}
+          persist-credentials: false
+      - name: Record the immutable source commit
+        id: source
+        shell: bash
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Install the repository's Rust toolchain
+        shell: bash
+        run: |
+          toolchain="$(python -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')"
+          rustup toolchain install "$toolchain" --profile minimal
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --version 0.22.0 --locked
+      - name: Check the fail-closed audit policy
+        shell: pwsh
+        run: ./scripts/test-desktop-audit.ps1
+      - name: Audit against the current RustSec database
+        shell: pwsh
+        run: ./scripts/audit-desktop.ps1 -Report outputs/desktop-dependency-audit.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: desktop-dependency-audit-${{ github.run_attempt }}
+          path: outputs/desktop-dependency-audit.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  windows:
+    name: Windows x64
+    needs: audit
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RELEASE_TAG: ${{ inputs.release-tag }}
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      version: ${{ steps.version.outputs.version }}
+      runtime-policy-sha256: ${{ steps.version.outputs.runtime-policy-sha256 }}
+      compiler-policy-sha256: ${{ steps.version.outputs.compiler-policy-sha256 }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.audit.outputs.source-sha }}
+          persist-credentials: false
+      - name: Isolate desktop test state
+        run: |
+          $state = Join-Path $env:RUNNER_TEMP 'muscx-desktop-ci'
+          New-Item -ItemType Directory -Path $state -Force | Out-Null
+          "MUSCX_STATE_DIR=$state" >> $env:GITHUB_ENV
+      - name: Install the repository's Rust toolchain
+        shell: bash
+        run: |
+          toolchain="$(python -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')"
+          rustup toolchain install "$toolchain" --profile minimal --component rustfmt --component clippy
+      - name: Validate release version
+        id: version
+        run: |
+          $metadata = cargo metadata --no-deps --locked --format-version 1 | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Cargo metadata failed.' }
+          $version = ($metadata.packages | Where-Object name -eq 'muscx_app').version
+          if (!$version) { throw 'Desktop package version was not found.' }
+          if ($env:RELEASE_TAG -and $env:RELEASE_TAG -cne 'alpha' -and $env:RELEASE_TAG -cne "desktop-v$version") {
+            throw "Release tag must be alpha or desktop-v$version."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "runtime-policy-sha256=$((Get-FileHash -LiteralPath packaging/desktop-runtime.json -Algorithm SHA256).Hash)" >> $env:GITHUB_OUTPUT
+          "compiler-policy-sha256=$((Get-FileHash -LiteralPath packaging/inno-setup.json -Algorithm SHA256).Hash)" >> $env:GITHUB_OUTPUT
+      - name: Cache Cargo downloads and build dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/debug
+            target/release
+          key: desktop-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}-${{ github.sha }}
+          restore-keys: |
+            desktop-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}-
+      - name: Fetch the full locked graph for the offline dependency inventory
+        run: cargo fetch --locked
+      - name: Download and verify the pinned libmpv runtime
+        run: |
+          $runtime = ./scripts/get-desktop-runtime.ps1
+          "MUSCX_RUNTIME_DIRECTORY=$runtime" >> $env:GITHUB_ENV
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Lint the Rust workspace
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - name: Run workspace tests
+        run: cargo test --workspace --all-targets --all-features --locked
+      - name: Run native controller regressions
+        run: |
+          foreach ($test in @('desktop_controller_rejects_late_work', 'release_review_rejections', 'player_panels_preserve_main_page')) {
+            cargo test -p muscx_app --locked $test -- --ignored --test-threads=1
+            if ($LASTEXITCODE -ne 0) { throw "Native controller regression failed: $test" }
+          }
+      - name: Build Windows release executable
+        run: cargo build --release -p muscx_app --locked
+      - name: Test pinned runtime playback and TLS rejection
+        run: ./scripts/test-desktop-audio.ps1 -RuntimePath (Join-Path $env:MUSCX_RUNTIME_DIRECTORY 'libmpv-2.dll')
+      - name: Package and verify the portable release
+        run: |
+          $archive = ./scripts/package-desktop.ps1 -SkipBuild -RuntimeDirectory $env:MUSCX_RUNTIME_DIRECTORY
+          "MUSCX_RELEASE_ARCHIVE=$archive" >> $env:GITHUB_ENV
+          ./scripts/verify-desktop-package.ps1 -Archive $archive -ExpectedTag $env:RELEASE_TAG -RequireRuntime
+          ./scripts/test-desktop-package.ps1 -Archive $archive
+          "### Windows desktop package" >> $env:GITHUB_STEP_SUMMARY
+          "Archive: ``$(Split-Path -Leaf $archive)``" >> $env:GITHUB_STEP_SUMMARY
+          "SHA-256: ``$((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash)``" >> $env:GITHUB_STEP_SUMMARY
+      - name: Build and smoke-test the Inno Setup installer
+        run: |
+          $setup = ./scripts/package-desktop-installer.ps1 -Archive $env:MUSCX_RELEASE_ARCHIVE
+          ./scripts/test-desktop-installer.ps1 -Installer $setup -Archive $env:MUSCX_RELEASE_ARCHIVE
+      - name: Upload the verified installer, ZIP and checksums
+        id: upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: muscx-windows-x64-${{ github.run_attempt }}
+          path: |
+            outputs/desktop-release/muscx-${{ steps.version.outputs.version }}-windows-x64.zip
+            outputs/desktop-release/muscx-${{ steps.version.outputs.version }}-windows-x64.zip.sha256
+            outputs/desktop-release/muscx-${{ steps.version.outputs.version }}-windows-x64-setup.exe
+            outputs/desktop-release/muscx-${{ steps.version.outputs.version }}-windows-x64-setup.exe.sha256
+            outputs/desktop-release/muscx-${{ steps.version.outputs.version }}-windows-x64-setup.exe.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

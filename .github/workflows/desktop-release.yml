@@ -1,0 +1,87 @@
+name: Desktop release
+
+on:
+  push:
+    tags: ['desktop-v*', 'alpha']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing alpha or desktop-vVERSION tag to build and release.
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    uses: ./.github/workflows/desktop.yml
+    with:
+      source-ref: refs/tags/${{ inputs.tag || github.ref_name }}
+      release-tag: ${{ inputs.tag || github.ref_name }}
+
+  deliver:
+    name: Deliver desktop release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+      PACKAGE_VERSION: ${{ needs.build.outputs.version }}
+      SOURCE_SHA: ${{ needs.build.outputs.source-sha }}
+      RUNTIME_POLICY_SHA256: ${{ needs.build.outputs.runtime-policy-sha256 }}
+      COMPILER_POLICY_SHA256: ${{ needs.build.outputs.compiler-policy-sha256 }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.build.outputs.source-sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: artifacts
+      - name: Verify downloaded package and source identity
+        run: python scripts/verify-desktop-delivery.py
+      - name: Create the alpha prerelease or versioned draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          remote_sha="$(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha)"
+          if [[ "$remote_sha" != "$SOURCE_SHA" ]]; then
+            echo 'The release tag moved after validation.' >&2
+            exit 1
+          fi
+          assets=(artifacts/*.zip artifacts/*.zip.sha256 artifacts/*-setup.exe artifacts/*-setup.exe.sha256 artifacts/*-setup.exe.json)
+          if draft="$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [[ "$draft" != true ]]; then
+              echo 'Refusing to replace assets on a published release.' >&2
+              exit 1
+            fi
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+            if [[ "$RELEASE_TAG" == alpha ]]; then
+              gh release edit "$RELEASE_TAG" --draft=false --prerelease --latest=false
+            fi
+          else
+            cat > release-notes.md <<'NOTES'
+          Experimental Windows x64 build with an Inno Setup installer and portable ZIP, both including the pinned official mpv 0.42.0 GPL runtime. Run the setup executable for the installation wizard, or extract the whole ZIP and run muscx_app.exe.
+
+          This alpha is unsigned and intended for testing. The installer supports current-user installation, optional desktop shortcuts, upgrades and uninstall. User settings and saved sign-in are retained on uninstall. Checksums and installer provenance are attached. See licenses/libmpv/README.md in the package for native runtime licensing/source references and docs/DESKTOP_RELEASE.md for remaining acceptance checks.
+          NOTES
+            if [[ "$RELEASE_TAG" == alpha ]]; then
+              gh release create "$RELEASE_TAG" "${assets[@]}" --prerelease --latest=false --verify-tag \
+                --title "Muscx Alpha — Windows x64" --notes-file release-notes.md
+            else
+              gh release create "$RELEASE_TAG" "${assets[@]}" --draft --verify-tag \
+                --title "Muscx $PACKAGE_VERSION — Windows x64" --notes-file release-notes.md
+            fi
+          fi
+          echo "Release prepared: https://github.com/$GH_REPO/releases" >> "$GITHUB_STEP_SUMMARY"
