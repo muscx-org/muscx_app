@@ -2864,52 +2864,26 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                 .padding(horizontal = 24.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        // Subtle Apple Music-style top grabber (tap to minimize; top album header removed)
+        Box(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .clickable(onClick = { vm.navigateBack() })
+                    .padding(top = 6.dp, bottom = 10.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            CircleIconButton(
-                iconRes = R.drawable.ic_expand_more,
-                contentDescription = "Minimize player",
-                onClick = { vm.navigateBack() },
-                outlined = false,
-            )
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
+            Box(
                 modifier =
-                    Modifier.weight(1f)
-                        .padding(horizontal = 8.dp)
-                        .clip(RoundedCornerShape(MuscxRadius.Art))
-                        .clickable(enabled = current != null && current.album.isNotBlank()) {
-                            current?.let { vm.openTrackAlbum(it) }
-                        }
-                        .padding(vertical = 4.dp),
-            ) {
-                Text(
-                    "PLAYING FROM",
-                    style = MaterialTheme.typography.labelSmall,
-                    letterSpacing = 1.2.sp,
-                )
-                Text(
-                    current?.album?.ifBlank { "Queue" } ?: "Queue",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MuscxColors.OnSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            CircleIconButton(
-                iconRes = R.drawable.ic_more_vert,
-                contentDescription = "Track options",
-                onClick = { if (current != null) showTrackMenu = true },
-                outlined = false,
+                    Modifier.width(38.dp)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(MuscxRadius.Pill))
+                        .background(Color.White.copy(alpha = 0.28f))
             )
         }
 
         if (current != null) {
             Box(
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = 16.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 CoverArt(
@@ -2927,7 +2901,10 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                         Text(
                             current.title,
                             style =
@@ -2939,53 +2916,66 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        Text(
+                            current.artist,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MuscxColors.OnSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier =
+                                Modifier.clickable {
+                                    val primary = current.artists.firstOrNull { it.name.isNotBlank() }
+                                    vm.openArtist(
+                                        primary?.id?.ifBlank { current.artistId }
+                                            ?: current.artistId,
+                                        primary?.name ?: current.artist,
+                                        current.coverArt,
+                                    )
+                                },
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier.size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.14f))
+                                    .clickable { vm.toggleTrackFavorite(current) },
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                current.artist,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MuscxColors.Primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier =
-                                    Modifier.weight(1f, fill = false).clickable {
-                                        val primary = current.artists.firstOrNull { it.name.isNotBlank() }
-                                        vm.openArtist(
-                                            primary?.id?.ifBlank { current.artistId }
-                                                ?: current.artistId,
-                                            primary?.name ?: current.artist,
-                                            current.coverArt,
-                                        )
-                                    },
+                            Icon(
+                                painter =
+                                    painterResource(
+                                        if (starred) R.drawable.ic_star else R.drawable.ic_star_outline
+                                    ),
+                                contentDescription =
+                                    if (starred) "Remove from favorites" else "Add to favorites",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
                             )
-                            if (current.album.isNotBlank()) {
-                                Text("·", color = MuscxColors.OnSurfaceVariant)
-                                Text(
-                                    current.album,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MuscxColors.OnSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier =
-                                        Modifier.weight(1f, fill = false).clickable {
-                                            vm.openTrackAlbum(current)
-                                        },
-                                )
-                            }
+                        }
+                        Box(
+                            modifier =
+                                Modifier.size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.14f))
+                                    .clickable { showTrackMenu = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_more_vert),
+                                contentDescription = "Track options",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
-                    CircleIconButton(
-                        iconRes = if (starred) R.drawable.ic_star else R.drawable.ic_star_outline,
-                        contentDescription = if (starred) "Remove from favorites" else "Add to favorites",
-                        onClick = { vm.toggleTrackFavorite(current) },
-                        outlined = false,
-                        size = 48.dp,
-                    )
                 }
 
-                // Timeline with thick Material 3 Slider and readable quality pill
+                // Timeline with thick Material 3 Slider and Apple Music-style Lossless pill
                 Column {
                     Slider(
                         value = posSeconds,
@@ -3016,23 +3006,37 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                                 ),
                         )
                         if (badge != null) {
-                            Text(
-                                if (
-                                    current.suffix.lowercase() in
-                                        listOf("flac", "alac", "wav", "aiff")
-                                )
-                                    "Lossless · $badge"
-                                else badge,
-                                style =
-                                    MaterialTheme.typography.labelMedium.copy(
-                                        fontFamily = FontFamily.Monospace,
-                                        color = MuscxColors.Tertiary,
-                                    ),
+                            val isLossless =
+                                current.suffix.lowercase() in
+                                    listOf("flac", "alac", "wav", "aiff")
+                            Row(
                                 modifier =
                                     Modifier.clip(RoundedCornerShape(6.dp))
+                                        .background(Color.White.copy(alpha = 0.12f))
                                         .clickable { showQualityInfo = true }
-                                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                if (isLossless) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_lossless),
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.9f),
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                }
+                                Text(
+                                    text = if (isLossless) "Lossless" else badge,
+                                    style =
+                                        MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 11.sp,
+                                            lineHeight = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White.copy(alpha = 0.9f),
+                                        ),
+                                )
+                            }
                         }
                         Text(
                             "-${formatDuration(remaining)}",
