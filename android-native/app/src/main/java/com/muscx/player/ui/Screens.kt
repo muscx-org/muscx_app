@@ -3175,36 +3175,35 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                     }
                 }
 
-                // Bottom action strip: Lyrics / Devices / Timer / Queue with >= 48dp touch targets
+                // Bottom action strip: icon-only Lyrics / Devices / Queue with 48dp touch targets
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    Box(
                         modifier =
-                            Modifier.minimumInteractiveComponentSize()
+                            Modifier.size(48.dp)
+                                .clip(CircleShape)
                                 .clickable {
                                     vm.loadLyricsForCurrent()
                                     vm.openOverlay(AppTab.Lyrics)
-                                }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                },
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_lyrics),
                             contentDescription = "Lyrics",
                             tint = MuscxColors.OnSurfaceVariant,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(23.dp),
                         )
-                        Text("Lyrics", style = MaterialTheme.typography.labelSmall)
                     }
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    Box(
                         modifier =
-                            Modifier.minimumInteractiveComponentSize()
-                                .clickable { vm.openDevicesSheet() }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            Modifier.size(48.dp)
+                                .clip(CircleShape)
+                                .clickable { vm.openDevicesSheet() },
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_cast),
@@ -3213,48 +3212,22 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                                 if (connect.connected && connect.devices.isNotEmpty())
                                     MuscxColors.Tertiary
                                 else MuscxColors.OnSurfaceVariant,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Text("Devices", style = MaterialTheme.typography.labelSmall)
-                    }
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier =
-                            Modifier.minimumInteractiveComponentSize()
-                                .clickable { showSleepTimer = true }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_timer),
-                            contentDescription =
-                                ui.sleepTimerLabel?.let { "Sleep timer: $it" } ?: "Sleep timer",
-                            tint =
-                                if (ui.sleepTimerLabel != null) MuscxColors.Tertiary
-                                else MuscxColors.OnSurfaceVariant,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Text(
-                            ui.sleepTimerLabel ?: "Timer",
-                            style = MaterialTheme.typography.labelSmall,
-                            color =
-                                if (ui.sleepTimerLabel != null) MuscxColors.Tertiary
-                                else MuscxColors.OnSurfaceVariant,
+                            modifier = Modifier.size(23.dp),
                         )
                     }
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    Box(
                         modifier =
-                            Modifier.minimumInteractiveComponentSize()
-                                .clickable { vm.openOverlay(AppTab.Queue) }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            Modifier.size(48.dp)
+                                .clip(CircleShape)
+                                .clickable { vm.openOverlay(AppTab.Queue) },
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_queue_music),
                             contentDescription = "Queue",
                             tint = MuscxColors.OnSurfaceVariant,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(23.dp),
                         )
-                        Text("Queue", style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
