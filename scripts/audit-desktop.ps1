@@ -13,6 +13,12 @@ try {
     & $AuditTool @auditArgs | Out-File -LiteralPath $Report -Encoding utf8
     $auditExit = $LASTEXITCODE
     $audit = Get-Content -LiteralPath $Report -Raw | ConvertFrom-Json
+    if ($null -eq $audit.database.'advisory-count' -or $audit.database.'advisory-count' -le 0 -or
+        $audit.vulnerabilities.found -isnot [bool] -or
+        $null -eq $audit.vulnerabilities.list -or
+        $null -eq $audit.warnings) {
+        throw 'Invalid or incomplete dependency audit report.'
+    }
     if ($auditExit -ne 0 -or $audit.vulnerabilities.found -or @($audit.vulnerabilities.list).Count -gt 0) { throw 'Dependency audit failed or reported a vulnerability. See the JSON report.' }
     foreach ($category in $audit.warnings.PSObject.Properties) {
         foreach ($warning in $category.Value) {

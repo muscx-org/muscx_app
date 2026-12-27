@@ -7,8 +7,8 @@ function Invoke-CargoChecked {
     if ($LASTEXITCODE -ne 0) { throw "cargo failed with exit code $LASTEXITCODE" }
 }
 Invoke-CargoChecked build -p muscx-ffi --release --locked --offline
-Invoke-CargoChecked run -p muscx-ffi --features cli --bin uniffi-bindgen --locked --offline -- generate --metadata-no-deps --language kotlin --out-dir $OutKt target/release/muscx_ffi.dll
-Invoke-CargoChecked run -p muscx-ffi --features cli --bin uniffi-bindgen --locked --offline -- generate --metadata-no-deps --language swift --out-dir ios-native/Sources/MuscxFFI target/release/muscx_ffi.dll
+Invoke-CargoChecked run -p muscx-ffi --features cli --bin uniffi-bindgen --locked --offline -- generate --metadata-no-deps --no-format --language kotlin --out-dir $OutKt target/release/muscx_ffi.dll
+Invoke-CargoChecked run -p muscx-ffi --features cli --bin uniffi-bindgen --locked --offline -- generate --metadata-no-deps --no-format --language swift --out-dir ios-native/Sources/MuscxFFI target/release/muscx_ffi.dll
 $ndkRoot = $env:ANDROID_NDK_HOME
 if (-not $ndkRoot) {
     $sdkRoot = $env:ANDROID_HOME

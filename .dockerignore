@@ -1,0 +1,10 @@
+.git
+target
+outputs
+android-native
+ios-native
+design
+*.log
+**/.gradle
+**/.kotlin
+crates/muscx-ffi/tests/kotlin/build

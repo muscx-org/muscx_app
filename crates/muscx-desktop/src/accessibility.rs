@@ -383,22 +383,6 @@ mod platform {
             }
         }
 
-        fn node_rect(
-            &self,
-            index: usize,
-            count: usize,
-        ) -> windows::Win32::UI::Accessibility::UiaRect {
-            let base = self.root_rect();
-            let rows = count.max(1) as f64;
-            let row_h = (base.height / rows).max(1.);
-            windows::Win32::UI::Accessibility::UiaRect {
-                left: base.left + 8.,
-                top: base.top + row_h * index as f64,
-                width: (base.width - 16.).max(1.),
-                height: row_h,
-            }
-        }
-
         fn fragment_root(&self) -> WinResult<IRawElementProviderFragmentRoot> {
             let shared = hooks()
                 .lock()
@@ -530,7 +514,9 @@ mod platform {
         }
 
         fn SetFocus(&self) -> WinResult<()> {
-            Ok(())
+            Err(windows::core::Error::from(
+                windows::Win32::Foundation::E_NOTIMPL,
+            ))
         }
 
         fn FragmentRoot(&self) -> WinResult<IRawElementProviderFragmentRoot> {
@@ -606,9 +592,8 @@ mod platform {
                 UIA_NamePropertyId => Ok(var_bstr(&node.name)),
                 UIA_AutomationIdPropertyId => Ok(var_bstr(&node.automation_id)),
                 UIA_IsEnabledPropertyId => Ok(var_bool(node.enabled)),
-                UIA_IsKeyboardFocusablePropertyId => {
-                    Ok(var_bool(matches!(node.role, A11yRole::Button)))
-                }
+                // These are logical action providers, not GPUI focus targets.
+                UIA_IsKeyboardFocusablePropertyId => Ok(var_bool(false)),
                 UIA_IsOffscreenPropertyId => Ok(var_bool(false)),
                 UIA_LiveSettingPropertyId => Ok(var_i4(node.live_setting.unwrap_or(0))),
                 UIA_ToggleToggleStatePropertyId => Ok(match node.toggle_state {
@@ -665,10 +650,9 @@ mod platform {
         }
 
         fn BoundingRectangle(&self) -> WinResult<windows::Win32::UI::Accessibility::UiaRect> {
-            let Some((idx, count, _)) = self.current() else {
-                return Ok(self.shared.root_rect());
-            };
-            Ok(self.shared.node_rect(idx, count))
+            // Layout is not wired to this partial bridge. An empty rectangle
+            // is preferable to fabricated coordinates that point at other controls.
+            Ok(windows::Win32::UI::Accessibility::UiaRect::default())
         }
 
         fn GetEmbeddedFragmentRoots(&self) -> WinResult<*mut SAFEARRAY> {
@@ -676,7 +660,9 @@ mod platform {
         }
 
         fn SetFocus(&self) -> WinResult<()> {
-            Ok(())
+            Err(windows::core::Error::from(
+                windows::Win32::Foundation::E_NOTIMPL,
+            ))
         }
 
         fn FragmentRoot(&self) -> WinResult<IRawElementProviderFragmentRoot> {
@@ -692,7 +678,10 @@ mod platform {
             if node.enabled
                 && let Some(action) = node.action
             {
-                let _ = self.shared.actions.try_send(action);
+                self.shared
+                    .actions
+                    .try_send(action)
+                    .map_err(|_| windows::core::Error::from(windows::Win32::Foundation::E_FAIL))?;
             }
             Ok(())
         }
@@ -706,7 +695,10 @@ mod platform {
             if node.enabled
                 && let Some(action) = node.action
             {
-                let _ = self.shared.actions.try_send(action);
+                self.shared
+                    .actions
+                    .try_send(action)
+                    .map_err(|_| windows::core::Error::from(windows::Win32::Foundation::E_FAIL))?;
             }
             Ok(())
         }

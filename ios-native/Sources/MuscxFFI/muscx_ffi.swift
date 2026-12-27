@@ -1708,6 +1708,64 @@ public func FfiConverterTypeFfiArtistInfo_lift(_ buf: RustBuffer) throws -> FfiA
 }
 
 
+public struct FfiContributor: Equatable, Hashable {
+    public var role: String
+    public var subRole: String
+    public var artist: FfiArtistCredit
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(role: String, subRole: String, artist: FfiArtistCredit) {
+        self.role = role
+        self.subRole = subRole
+        self.artist = artist
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiContributor: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiContributor: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiContributor {
+        return
+            try FfiContributor(
+                role: FfiConverterString.read(from: &buf), 
+                subRole: FfiConverterString.read(from: &buf), 
+                artist: FfiConverterTypeFfiArtistCredit.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiContributor, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.role, into: &buf)
+        FfiConverterString.write(value.subRole, into: &buf)
+        FfiConverterTypeFfiArtistCredit.write(value.artist, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiContributor_lift(_ buf: RustBuffer) throws -> FfiContributor {
+    return try FfiConverterTypeFfiContributor.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiContributor_lower(_ value: FfiContributor) -> RustBuffer {
+    return FfiConverterTypeFfiContributor.lower(value)
+}
+
+
 public struct FfiDeviceInfo: Equatable, Hashable {
     public var deviceId: String
     public var name: String
@@ -2264,10 +2322,13 @@ public struct FfiTrack: Equatable, Hashable {
     public var size: UInt64
     public var starred: String
     public var userRating: UInt8
+    public var albumArtist: String
+    public var albumArtists: [FfiArtistCredit]
+    public var contributors: [FfiContributor]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, title: String, artist: String, artistId: String, artists: [FfiArtistCredit], album: String, albumId: String, duration: UInt32, track: UInt32, discNumber: UInt32, coverArt: String, suffix: String, contentType: String, bitRate: UInt32, bitDepth: UInt32, samplingRate: UInt32, size: UInt64, starred: String, userRating: UInt8) {
+    public init(id: String, title: String, artist: String, artistId: String, artists: [FfiArtistCredit], album: String, albumId: String, duration: UInt32, track: UInt32, discNumber: UInt32, coverArt: String, suffix: String, contentType: String, bitRate: UInt32, bitDepth: UInt32, samplingRate: UInt32, size: UInt64, starred: String, userRating: UInt8, albumArtist: String = "", albumArtists: [FfiArtistCredit] = [], contributors: [FfiContributor] = []) {
         self.id = id
         self.title = title
         self.artist = artist
@@ -2287,6 +2348,9 @@ public struct FfiTrack: Equatable, Hashable {
         self.size = size
         self.starred = starred
         self.userRating = userRating
+        self.albumArtist = albumArtist
+        self.albumArtists = albumArtists
+        self.contributors = contributors
     }
 
     
@@ -2323,7 +2387,10 @@ public struct FfiConverterTypeFfiTrack: FfiConverterRustBuffer {
                 samplingRate: FfiConverterUInt32.read(from: &buf), 
                 size: FfiConverterUInt64.read(from: &buf), 
                 starred: FfiConverterString.read(from: &buf), 
-                userRating: FfiConverterUInt8.read(from: &buf)
+                userRating: FfiConverterUInt8.read(from: &buf), 
+                albumArtist: FfiConverterString.read(from: &buf), 
+                albumArtists: FfiConverterSequenceTypeFfiArtistCredit.read(from: &buf), 
+                contributors: FfiConverterSequenceTypeFfiContributor.read(from: &buf)
         )
     }
 
@@ -2347,6 +2414,9 @@ public struct FfiConverterTypeFfiTrack: FfiConverterRustBuffer {
         FfiConverterUInt64.write(value.size, into: &buf)
         FfiConverterString.write(value.starred, into: &buf)
         FfiConverterUInt8.write(value.userRating, into: &buf)
+        FfiConverterString.write(value.albumArtist, into: &buf)
+        FfiConverterSequenceTypeFfiArtistCredit.write(value.albumArtists, into: &buf)
+        FfiConverterSequenceTypeFfiContributor.write(value.contributors, into: &buf)
     }
 }
 
@@ -3138,6 +3208,31 @@ fileprivate struct FfiConverterSequenceTypeFfiArtistCredit: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeFfiArtistCredit.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiContributor: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiContributor]
+
+    public static func write(_ value: [FfiContributor], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiContributor.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiContributor] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiContributor]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiContributor.read(from: &buf))
         }
         return seq
     }

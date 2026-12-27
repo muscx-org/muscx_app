@@ -26,9 +26,13 @@ Settings → Copy diagnostics copies a sanitized snapshot without credentials, U
 
 ## Declared first-release scope
 
-Supported code paths include album/artist/playlist browsing, paged search, full artist playback, server stars, persistent local preferences/recovery, queue operations, libmpv playback, Windows media controls and optional Connect. Pair Connect explicitly after selecting a music account; every device in a room must use the same server/account. Account switches detach the room. Songs lists songs loaded from opened collections/search; global search reaches the server.
+Candidate code paths include album/artist/playlist browsing, playlist creation/add/details/remove, structured/plain server lyrics, paged search, full artist playback, server stars, persistent local preferences/recovery, queue operations, libmpv playback, Windows media controls and optional Connect. Playlist acceptance must cover read-only playlists, rejected/failed writes, draft retention/retry and duplicate song removal. Lyrics acceptance must cover optional endpoint fallback, no lyrics, synced seeking and switching tracks during a request. Pair Connect explicitly after selecting a music account; every device in a room must use the same server/account. Account switches detach the room. Songs lists songs loaded from opened collections/search; global search reaches the server.
 
-Offline downloads, disk media caching, gapless playback, recommendations, listening history, server lyrics, scrobbling, desktop playlist editing, an output-device selector and an iOS application are outside this first-release scope. Labels describe recently added albums, rotating library picks and loaded-track previews. Missing optional features are not advertised as implemented.
+Offline downloads, disk media caching, gapless playback, recommendations, listening history, scrobbling, an output-device selector and an iOS application are outside this first-release scope. Labels describe recently added albums, rotating library picks and loaded-track previews. Missing optional features are not advertised as implemented.
+
+The Windows UIA bridge exposes status/navigation/transport only. Actual collection rows and login/search/editor inputs still require content-level providers with real geometry, value/selection and focus behavior. Full screen-reader sign-in, search and playlist editing are implementation and Narrator acceptance gates; existing snapshot tests do not certify them. See [workspace remediation](../CRATES_RELEASE_REMEDIATION.md) for the current dispositions.
+
+Connect is an experimental coordinated protocol: deploy matching client and relay source revisions and regenerate/rebuild mobile bindings with their native library. There is no cross-version wire compatibility promise or version negotiation yet. Upgrade the relay and every paired client together and reconnect the room.
 
 ## Final acceptance gates
 

@@ -117,6 +117,19 @@ use crate::{
 use gpui::{Bounds, Context, Focusable, Pixels, Window};
 
 impl Muscx {
+    fn playlist_work(&mut self, work: impl FnOnce() -> Reply + Send + 'static) {
+        if !self.work(work) {
+            self.playlist_write_pending = false;
+            self.playlist_error = Some(
+                "The request queue is full. Your draft is retained; retry the playlist change."
+                    .into(),
+            );
+            self.message(
+                "Playlist change was not queued. Wait briefly and retry.",
+                true,
+            );
+        }
+    }
     pub fn select_tracks(&mut self, tracks: &[Track], index: usize, range: bool) {
         if index >= tracks.len() {
             return;
@@ -412,7 +425,7 @@ impl Muscx {
         if let Some(server) = self.server.clone() {
             self.playlist_write_pending = true;
             self.playlist_error = None;
-            self.work(move || {
+            self.playlist_work(move || {
                 let id = playlist.id;
                 let result = server
                     .update_playlist(
@@ -467,7 +480,7 @@ impl Muscx {
         if let Some(server) = self.server.clone() {
             self.playlist_write_pending = true;
             self.playlist_error = None;
-            self.work(move || {
+            self.playlist_work(move || {
                 let result = (|| -> anyhow::Result<Playlist> {
                     if let Some(id) = &id {
                         if let Some(original) = &original {
@@ -546,7 +559,7 @@ impl Muscx {
         }
         if let Some(server) = self.server.clone() {
             self.playlist_write_pending = true;
-            self.work(move || {
+            self.playlist_work(move || {
                 let id = target.playlist_id.clone();
                 let result = (|| -> anyhow::Result<Playlist> {
                     let current = server.playlist(&id)?;

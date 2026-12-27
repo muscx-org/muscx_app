@@ -68,14 +68,10 @@ struct Peer {
 }
 impl Peer {
     fn send_text(&self, text: Arc<str>) {
-        if self.tx.try_send(text).is_err() {
-            let _ = self.stop.send(true);
-        }
+        send_text(&self.tx, &self.stop, text);
     }
     fn send(&self, message: ServerMessage) {
-        if let Ok(json) = serde_json::to_string(&message) {
-            self.send_text(json.into());
-        }
+        send(&self.tx, &self.stop, message);
     }
 }
 impl Room {
@@ -99,9 +95,10 @@ impl Room {
         self.last_state = Some(state.clone());
         self.broadcast(ServerMessage::State { state });
     }
-    fn snapshot(&self, tx: &Outbound) {
+    fn snapshot(&self, tx: &Outbound, stop: &watch::Sender<bool>) {
         send(
             tx,
+            stop,
             ServerMessage::State {
                 state: self.last_state.clone().unwrap_or_default(),
             },
@@ -150,14 +147,23 @@ fn now_ms() -> u64 {
 fn valid_id(id: &str) -> bool {
     !id.trim().is_empty() && id.len() <= 128
 }
-fn send(tx: &Outbound, message: ServerMessage) {
-    if let Ok(json) = serde_json::to_string(&message) {
-        let _ = tx.try_send(json.into());
+fn send(tx: &Outbound, stop: &watch::Sender<bool>, message: ServerMessage) {
+    match serde_json::to_string(&message) {
+        Ok(json) => send_text(tx, stop, json.into()),
+        Err(_) => {
+            let _ = stop.send(true);
+        }
     }
 }
-fn error(tx: &Outbound, message: &str) {
+fn send_text(tx: &Outbound, stop: &watch::Sender<bool>, text: Arc<str>) {
+    if tx.try_send(text).is_err() {
+        let _ = stop.send(true);
+    }
+}
+fn error(tx: &Outbound, stop: &watch::Sender<bool>, message: &str) {
     send(
         tx,
+        stop,
         ServerMessage::Error {
             message: message.into(),
         },
@@ -240,7 +246,7 @@ async fn handle_socket(mut socket: WebSocket, room_id: String, state: AppState) 
             inbound = socket.recv() => {
                 let Some(Ok(message)) = inbound else { break }; last_seen = tokio::time::Instant::now();
                 match message {
-                    Message::Text(text) => match serde_json::from_str::<ClientMessage>(&text) { Ok(msg) => handle_message(msg, &room_id, &state, &tx, &stop, connection, &mut device_id).await, Err(_) => error(&tx, "Invalid Connect message") },
+                    Message::Text(text) => match serde_json::from_str::<ClientMessage>(&text) { Ok(msg) => handle_message(msg, &room_id, &state, &tx, &stop, connection, &mut device_id).await, Err(_) => error(&tx, &stop, "Invalid Connect message") },
                     Message::Close(_) => break, _ => {}
                 }
             }
@@ -298,20 +304,20 @@ async fn handle_message(
     } = msg
     {
         if device_id.is_some() {
-            error(tx, "Connection is already registered");
+            error(tx, stop, "Connection is already registered");
             return;
         }
         if !valid_id(&id) || name.len() > 256 {
-            error(tx, "Invalid device identity");
+            error(tx, stop, "Invalid device identity");
             return;
         }
         if !rooms.contains_key(room_id) && rooms.len() >= MAX_ROOMS {
-            error(tx, "Room limit reached");
+            error(tx, stop, "Room limit reached");
             return;
         }
         let room = rooms.entry(room_id.into()).or_default();
         if room.peers.len() >= MAX_PEERS && !room.peers.contains_key(&id) {
-            error(tx, "Room device limit reached");
+            error(tx, stop, "Room device limit reached");
             return;
         }
         if let Some(previous) = room.peers.remove(&id) {
@@ -340,11 +346,11 @@ async fn handle_message(
         );
         *device_id = Some(id);
         room.devices();
-        room.snapshot(tx);
+        room.snapshot(tx, stop);
         return;
     }
     let Some(from) = device_id.as_deref() else {
-        error(tx, "Register before sending commands");
+        error(tx, stop, "Register before sending commands");
         return;
     };
     let Some(room) = rooms.get_mut(room_id) else {
@@ -365,11 +371,11 @@ async fn handle_message(
             mut state,
         } => {
             if claim_id.is_empty() || claim_id.len() > 256 {
-                error(tx, "Invalid playback claim");
+                error(tx, stop, "Invalid playback claim");
                 return;
             }
             if let Err(reason) = state.validate() {
-                error(tx, reason);
+                error(tx, stop, reason);
                 return;
             }
             room.fail_transfer("Handoff superseded by local playback");
@@ -377,6 +383,7 @@ async fn handle_message(
             room.commit(state);
             send(
                 tx,
+                stop,
                 ServerMessage::ClaimAck {
                     claim_id,
                     state: room.last_state.clone().expect("committed state"),
@@ -393,7 +400,7 @@ async fn handle_message(
                     .is_some_and(|s| s.active_device_id == from)
                 || state.active_device_id != from
             {
-                room.snapshot(tx);
+                room.snapshot(tx, stop);
                 return;
             }
             room.commit(state);
@@ -423,9 +430,10 @@ async fn handle_message(
                 None
             };
             if let Some(reason) = failure {
-                room.snapshot(tx);
+                room.snapshot(tx, stop);
                 send(
                     tx,
+                    stop,
                     ServerMessage::TransferFailed {
                         transfer_id,
                         device_id: target_device_id,
@@ -522,7 +530,7 @@ async fn handle_message(
                 });
             }
         }
-        ClientMessage::Ping { sent_at_ms } => send(tx, ServerMessage::Pong { sent_at_ms }),
+        ClientMessage::Ping { sent_at_ms } => send(tx, stop, ServerMessage::Pong { sent_at_ms }),
     }
 }
 #[cfg(test)]
@@ -588,6 +596,67 @@ mod tests {
             position_ms: 15_000,
             volume: 75,
             ..Default::default()
+        }
+    }
+    #[tokio::test]
+    async fn critical_replies_are_delivered_or_disconnect_at_production_capacity() {
+        for free in [0, 1, 2] {
+            for command in ["claim", "snapshot", "transfer", "pong", "error"] {
+                let state = AppState::default();
+                let mut client = Client::new(1);
+                client.register(&state, "pc").await;
+                client.drain();
+                // Retain the watch receiver as the socket loop does in production.
+                let stopped = client.stop.subscribe();
+                for _ in 0..OUTBOUND_CAPACITY - free {
+                    client
+                        .tx
+                        .try_send(r#"{"type":"devices","devices":[]}"#.into())
+                        .unwrap();
+                }
+                let msg = match command {
+                    "claim" => ClientMessage::Claim {
+                        claim_id: "claim".into(),
+                        state: playback("pc", 0),
+                    },
+                    "snapshot" => ClientMessage::State {
+                        state: playback("other", 99),
+                    },
+                    "transfer" => ClientMessage::Transfer {
+                        transfer_id: "transfer".into(),
+                        target_device_id: "offline".into(),
+                        autoplay: true,
+                        state: playback("pc", 0),
+                    },
+                    "pong" => ClientMessage::Ping { sent_at_ms: 123 },
+                    _ => ClientMessage::Claim {
+                        claim_id: String::new(),
+                        state: playback("pc", 0),
+                    },
+                };
+                client.send(&state, msg).await;
+                let replies = client.drain();
+                let delivered = replies.iter().any(|reply| {
+                    matches!(
+                        (command, reply),
+                        ("claim", ServerMessage::ClaimAck { .. })
+                            | ("snapshot", ServerMessage::State { .. })
+                            | ("transfer", ServerMessage::TransferFailed { .. })
+                            | ("pong", ServerMessage::Pong { .. })
+                            | ("error", ServerMessage::Error { .. })
+                    )
+                });
+                assert!(
+                    delivered || *stopped.borrow(),
+                    "{command} silently lost with {free} free slots"
+                );
+                if free == 2 {
+                    assert!(delivered && !*stopped.borrow());
+                }
+                if free == 0 {
+                    assert!(*stopped.borrow());
+                }
+            }
         }
     }
     #[tokio::test]
@@ -815,19 +884,21 @@ mod tests {
     async fn websocket_handoff_round_trip_preserves_queue_and_commits_one_owner() {
         use futures_util::{SinkExt, StreamExt};
         use tokio_tungstenite::{connect_async, tungstenite::Message as WsMessage};
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap();
-        let server = tokio::spawn(async move {
-            axum::serve(listener, router(AppState::default()))
-                .await
-                .unwrap()
-        });
-        let (mut pc, _) = connect_async(format!("ws://{address}/ws?room=wire"))
-            .await
-            .unwrap();
-        let (mut phone, _) = connect_async(format!("ws://{address}/ws?room=wire"))
-            .await
-            .unwrap();
+        // CI uses this same wire-level acceptance against the built container.
+        let (url, server) = if let Ok(url) = std::env::var("MUSCX_RELAY_TEST_URL") {
+            (url, None)
+        } else {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let address = listener.local_addr().unwrap();
+            let server = tokio::spawn(async move {
+                axum::serve(listener, router(AppState::default()))
+                    .await
+                    .unwrap()
+            });
+            (format!("ws://{address}/ws?room=wire"), Some(server))
+        };
+        let (mut pc, _) = connect_async(&url).await.unwrap();
+        let (mut phone, _) = connect_async(&url).await.unwrap();
         for (socket, id) in [(&mut pc, "pc"), (&mut phone, "phone")] {
             let msg = ClientMessage::Register {
                 device_id: id.into(),
@@ -905,7 +976,9 @@ mod tests {
         assert_eq!(next_state(&mut pc, 3).await, committed);
         let _ = pc.close(None).await;
         let _ = phone.close(None).await;
-        server.abort();
+        if let Some(server) = server {
+            server.abort();
+        }
     }
     #[tokio::test]
     #[ignore = "requires the native Android debug app connected to the local mock server and relay"]

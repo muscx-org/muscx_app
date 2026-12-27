@@ -1,5 +1,7 @@
 # Rust workspace stable-release review
 
+Implementation follow-up: see [workspace remediation and current acceptance gates](CRATES_RELEASE_REMEDIATION.md). The findings and probe results below describe the reviewed pre-fix snapshot.
+
 Reviewed 2026-12-27 on Windows/MSVC, against HEAD `0922ef22da8470bb49ed420b6959744777a3908a` and the existing working-tree changes. The workspace contains `muscx-core`, `muscx-desktop` (Cargo package `muscx_app`), `muscx-ffi`, and `muscx-relay`.
 
 **Verdict: do not label the current workspace stable.** It is suitable for a controlled release candidate after the correctness and distribution issues below are addressed. The shared-core architecture, bounded work, queue occurrence handling, persistence and test coverage are substantial improvements over the earlier review snapshots. Nevertheless, passing the default workspace checks currently misses reproducible defects and broken release paths.

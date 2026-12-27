@@ -40,7 +40,142 @@ mod controller_tests {
         Reply, Server,
     };
     use gpui::{AppContext, Application};
-    use std::{sync::mpsc, time::Instant};
+    use std::{
+        sync::mpsc,
+        time::{Duration, Instant},
+    };
+    #[test]
+    #[ignore = "requires the native Windows GPUI event loop; isolated state and synthetic workers"]
+    fn release_review_rejections_and_queue_edits_preserve_newer_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        Application::new().run(move |cx| {
+            let view = cx.new(|cx| {
+                Muscx::new_with_store(cx, crate::state_store::StateStore::at(path), false)
+            });
+            view.update(cx, |s, cx| {
+                let tracks = s.library.tracks[..3].to_vec();
+                s.queue.replace(
+                    vec![
+                        tracks[0].clone(),
+                        tracks[1].clone(),
+                        tracks[0].clone(),
+                        tracks[2].clone(),
+                    ],
+                    2,
+                );
+                let remote = RemotePlayQueue {
+                    tracks: s.queue.tracks.clone(),
+                    ..Default::default()
+                };
+                let generation = s.queue_generation;
+                s.progress = 17.;
+                s.move_queue_entry(3, 1);
+                s.tx.try_send((
+                    s.epoch,
+                    Reply::QueueLoaded {
+                        generation,
+                        index_based: false,
+                        result: Ok(Some(remote)),
+                    },
+                ))
+                .unwrap();
+                s.tx.try_send((
+                    s.epoch,
+                    Reply::QueueSaved {
+                        generation,
+                        index_based: false,
+                        silent: true,
+                        result: Ok(Some(4)),
+                    },
+                ))
+                .unwrap();
+                s.tick(cx);
+                assert_eq!(s.queue.tracks[1].id, tracks[2].id);
+                assert_eq!(s.queue.current, Some(3));
+                assert_eq!(s.progress, 17.);
+                assert!(s.queue_dirty);
+
+                let playlist = s.library.playlists[0].clone();
+                s.playlist_dialog = Some(crate::library_editor::PlaylistDialog::Edit(Box::new(
+                    playlist.clone(),
+                )));
+                s.playlist_name
+                    .update(cx, |input, cx| input.set("Retained draft", cx));
+                s.server = Some(
+                    Server::new("http://127.0.0.1:9/", "synthetic", "synthetic", false).unwrap(),
+                );
+                // Hold every worker, including an accepted playlist write, then fill its backlog.
+                let (entered, entries) = mpsc::channel();
+                let mut release = Vec::new();
+                s.playlist_write_pending = true;
+                for index in 0..8 {
+                    let (tx, rx) = mpsc::channel::<()>();
+                    release.push(tx);
+                    let entered = entered.clone();
+                    let id = playlist.id.clone();
+                    assert!(s.work(move || {
+                        entered.send(()).unwrap();
+                        let _ = rx.recv();
+                        if index == 0 {
+                            Reply::PlaylistWritten {
+                                id: Some(id),
+                                result: Err("synthetic write failure".into()),
+                            }
+                        } else {
+                            Reply::SessionSaved(Ok(()))
+                        }
+                    }));
+                }
+                for _ in 0..8 {
+                    entries.recv_timeout(Duration::from_secs(5)).unwrap();
+                }
+                for _ in 0..64 {
+                    assert!(s.work(|| Reply::SessionSaved(Ok(()))));
+                }
+                s.catalog_loading = true;
+                s.request_album_page(0); // rejected read must not release the accepted write
+                assert!(!s.catalog_loading);
+                assert!(s.playlist_write_pending);
+                s.save_playlist_dialog(cx);
+                assert!(s.playlist_write_pending);
+                assert!(s.playlist_error.is_none());
+                s.tick(cx);
+                assert!(s.playlist_write_pending);
+                drop(release);
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while s.playlist_write_pending && Instant::now() < deadline {
+                    s.tick(cx);
+                    std::thread::yield_now();
+                }
+                assert!(!s.playlist_write_pending);
+                assert!(s.playlist_dialog.is_some());
+                assert_eq!(s.playlist_name.read(cx).content.as_str(), "Retained draft");
+                assert!(
+                    s.playlist_error
+                        .as_ref()
+                        .unwrap()
+                        .contains("synthetic write failure")
+                );
+
+                // A rejected mutation itself releases its guard immediately and retains its draft.
+                // A disconnected pool deterministically rejects without contacting any server.
+                s.workers = crate::workers::Workers::disconnected();
+                s.save_playlist_dialog(cx);
+                assert!(!s.playlist_write_pending);
+                assert!(s.playlist_dialog.is_some());
+                assert!(
+                    s.playlist_error
+                        .as_ref()
+                        .unwrap()
+                        .contains("request queue is full")
+                );
+                assert_eq!(s.playlist_name.read(cx).content.as_str(), "Retained draft");
+                s.server = None;
+            });
+            cx.quit();
+        });
+    }
     #[test]
     #[ignore = "requires the native Windows GPUI event loop; temporary demo state only"]
     fn player_panels_preserve_main_page_and_collection_play_respects_shuffle() {
@@ -424,7 +559,6 @@ pub enum Reply {
         id: Option<String>,
         result: Result<Option<Playlist>, String>,
     },
-    WorkRejected,
     Ping(Result<(Server, String), String>),
     Library(Result<(Server, Library), String>),
     Album(String, Result<Album, String>),
@@ -1016,10 +1150,14 @@ impl Muscx {
                     return;
                 }
                 self.load_errors.remove(&key);
-                self.work(move || {
+                if !self.work(move || {
                     let result = server.album(&id).map_err(|e| e.to_string());
                     Reply::Album(id, result)
-                });
+                }) {
+                    self.loading_resources.remove(&key);
+                    self.load_errors
+                        .insert(key, "Request queue is full. Retry this album.".into());
+                }
             }
             Page::Playlist(id)
                 if self
@@ -1033,10 +1171,14 @@ impl Muscx {
                     return;
                 }
                 self.load_errors.remove(&key);
-                self.work(move || {
+                if !self.work(move || {
                     let result = server.playlist(&id).map_err(|e| e.to_string());
                     Reply::Playlist(id, result)
-                });
+                }) {
+                    self.loading_resources.remove(&key);
+                    self.load_errors
+                        .insert(key, "Request queue is full. Retry this playlist.".into());
+                }
             }
             Page::Artists => {
                 let id = self.selected_artist_id.clone();
@@ -1062,27 +1204,50 @@ impl Muscx {
         }
         if let Some(server) = self.server.clone() {
             let id = id.to_owned();
-            self.work(move || {
+            let request_id = id.clone();
+            if !self.work(move || {
                 Reply::Artist(
                     id.clone(),
                     server.artist(&id).map_err(|error| error.to_string()),
                 )
-            });
+            }) {
+                self.artist_requests.remove(&request_id);
+                self.message("Artist request was not queued. Refresh to retry.", true);
+            }
+        } else {
+            self.artist_requests.remove(id);
         }
     }
-    fn request_album_page(&self, offset: usize) {
-        if let Some(server) = self.server.clone() {
-            self.work(move || Reply::AlbumPage {
+    fn request_album_page(&mut self, offset: usize) {
+        if let Some(server) = self.server.clone()
+            && !self.work(move || Reply::AlbumPage {
                 offset,
                 result: server.album_page(offset).map_err(|e| e.to_string()),
-            });
+            })
+        {
+            self.catalog_loading = false;
+            self.message("Catalog request was not queued. Refresh to retry.", true);
         }
     }
-    fn request_catalog_extras(&self) {
+    fn request_catalog_extras(&mut self) {
         if let Some(server) = self.server.clone() {
             let s = server.clone();
-            self.work(move || Reply::Artists(s.artists().map_err(|e| e.to_string())));
-            self.work(move || Reply::Playlists(server.playlists().map_err(|e| e.to_string())));
+            let artists = self.work(move || Reply::Artists(s.artists().map_err(|e| e.to_string())));
+            let playlists =
+                self.work(move || Reply::Playlists(server.playlists().map_err(|e| e.to_string())));
+            if !artists || !playlists {
+                self.message(
+                    "Some catalog requests were not queued. Refresh to retry.",
+                    true,
+                );
+            }
+        }
+    }
+    fn request_starred(&mut self, server: Server) {
+        let revision = self.favorite_revision;
+        if !self.work(move || Reply::Starred(revision, server.starred().map_err(|e| e.to_string())))
+        {
+            self.message("Favorites refresh was not queued. Refresh to retry.", true);
         }
     }
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -1095,10 +1260,7 @@ impl Muscx {
             }
             self.request_catalog_extras();
             self.artist_requests.clear();
-            let revision = self.favorite_revision;
-            self.work(move || {
-                Reply::Starred(revision, server.starred().map_err(|e| e.to_string()))
-            });
+            self.request_starred(server);
             self.retry_page(cx);
         }
     }
@@ -1148,12 +1310,16 @@ impl Muscx {
         let current = self.transfer_epoch.clone();
         let epoch = current.load(Ordering::Acquire);
         self.message("Loading the artist's albums…", false);
-        self.work(move || Reply::ArtistPlayback {
+        if !self.work(move || Reply::ArtistPlayback {
             generation,
             shuffle,
             result: crate::catalog::artist_tracks(&server, &id, &current, epoch)
                 .map_err(|e| e.to_string()),
-        });
+        }) {
+            self.artist_preparing = None;
+            self.loading_resources.remove("artist-playback");
+            self.message("Artist playback was not queued. Try Play again.", true);
+        }
     }
     fn request_album_artist(&mut self, album: &Album) {
         let id = if !album.artist_id.is_empty() {
@@ -1220,22 +1386,19 @@ impl Muscx {
                     .map(|track| &track.id)
                     .eq(tracks.iter().map(|track| &track.id)))
     }
+    #[must_use = "handle rejection at the call site so only this request releases its pending state"]
     pub(crate) fn work(&self, work: impl FnOnce() -> Reply + Send + 'static) -> bool {
         let tx = self.tx.clone();
         let epoch = self.epoch;
         let current = self.work_epoch.clone();
-        let submitted = self.workers.submit(move || {
+        self.workers.submit(move || {
             if current.load(Ordering::Acquire) == epoch {
                 let reply = work();
                 if current.load(Ordering::Acquire) == epoch {
                     let _ = tx.send((epoch, reply));
                 }
             }
-        });
-        if !submitted {
-            let _ = self.tx.try_send((epoch, Reply::WorkRejected));
-        }
-        submitted
+        })
     }
     fn restore_server(&mut self, server: Server, cx: &mut Context<Self>) {
         if server.expired() {
@@ -1255,7 +1418,7 @@ impl Muscx {
         self.api_key = server.username().is_none();
         self.busy = true;
         self.message(format!("Reconnecting to {}…", server.name()), false);
-        self.work(move || {
+        if !self.work(move || {
             Reply::Library(
                 server
                     .ping()
@@ -1268,7 +1431,10 @@ impl Muscx {
                     .map(|library| (server, library))
                     .map_err(|error| error.to_string()),
             )
-        });
+        }) {
+            self.busy = false;
+            self.message("Reconnect was not queued. Wait briefly and retry.", true);
+        }
     }
     pub fn retry_saved_server(&mut self, cx: &mut Context<Self>) {
         if !self.busy
@@ -1382,7 +1548,7 @@ impl Muscx {
                     },
                     false,
                 );
-                self.work(move || {
+                if !self.work(move || {
                     let result = server.ping().map_err(|e| e.to_string());
                     if test_only {
                         Reply::Ping(result.map(|info| (server, info)))
@@ -1398,7 +1564,13 @@ impl Muscx {
                                 .map_err(|e| e.to_string())
                         }))
                     }
-                });
+                }) {
+                    self.busy = false;
+                    self.message(
+                        "Connection request was not queued. Wait briefly and retry.",
+                        true,
+                    );
+                }
             }
             Err(e) => self.message(e.to_string(), true),
         }
@@ -1550,21 +1722,6 @@ impl Muscx {
                         }
                     }
                 }
-                Reply::WorkRejected => {
-                    if self.playlist_write_pending {
-                        self.playlist_write_pending = false;
-                        self.playlist_error = Some(
-                            "The request queue is full. Your draft is retained; retry Save.".into(),
-                        );
-                    }
-                    self.busy = false;
-                    self.artist_requests.clear();
-                    self.artwork_requests = Rc::default();
-                    self.loading_resources.clear();
-                    self.search_loading = false;
-                    self.catalog_loading = false;
-                    self.message("Too many pending requests. Wait briefly, then retry.", true);
-                }
                 Reply::Ping(result) => {
                     self.busy = false;
                     match result {
@@ -1646,14 +1803,7 @@ impl Muscx {
                                 }
                                 self.library.ingest_tracks(&self.queue.tracks);
                             }
-                            let starred_server = server.clone();
-                            let revision = self.favorite_revision;
-                            self.work(move || {
-                                Reply::Starred(
-                                    revision,
-                                    starred_server.starred().map_err(|e| e.to_string()),
-                                )
-                            });
+                            self.request_starred(server.clone());
                             self.request_catalog_extras();
                             if self.catalog_loading {
                                 self.request_album_page(self.catalog_next);
@@ -1923,10 +2073,7 @@ impl Muscx {
                         self.message(format!("Favorite was not saved: {error}. Try again."), true);
                     }
                     if let Some(server) = self.server.clone() {
-                        let revision = self.favorite_revision;
-                        self.work(move || {
-                            Reply::Starred(revision, server.starred().map_err(|e| e.to_string()))
-                        });
+                        self.request_starred(server);
                     }
                     self.checkpoint();
                 }
@@ -2109,7 +2256,8 @@ impl Muscx {
             let requests = self.artwork_requests.borrow_mut().begin();
             for id in requests {
                 let server = server.clone();
-                self.work(move || {
+                let request_id = id.clone();
+                if !self.work(move || {
                     Reply::Cover(
                         id.clone(),
                         server
@@ -2120,7 +2268,11 @@ impl Muscx {
                             })
                             .map_err(|error| error.to_string()),
                     )
-                });
+                }) {
+                    self.artwork_requests
+                        .borrow_mut()
+                        .finish(&request_id, false);
+                }
             }
         }
         let query = self.search.read(cx).content.to_string();
@@ -2831,7 +2983,7 @@ impl Muscx {
             .collect();
         let current_epoch = self.transfer_epoch.clone();
         let epoch = current_epoch.fetch_add(1, Ordering::AcqRel) + 1;
-        self.work(move || {
+        if !self.work(move || {
             let result =
                 crate::catalog::transfer_tracks(&server, &track_ids, known, &current_epoch, epoch)
                     .map_err(|e| e.to_string());
@@ -2841,7 +2993,9 @@ impl Muscx {
                 position_ms: estimated_position_ms,
                 result,
             }
-        });
+        }) {
+            self.fail_incoming("Handoff preparation was not queued. Resume playback to retry.");
+        }
     }
     fn apply_remote_action(&mut self, action: RemoteAction) {
         if !self.connect_session.is_local_active() || self.incoming_handoff.is_some() {
@@ -2933,7 +3087,7 @@ impl Muscx {
         if !silent {
             self.message("Saving queue to server…", false);
         }
-        self.work(move || {
+        if !self.work(move || {
             let result = writer.run(generation, || {
                 let index = cached.unwrap_or_else(|| server.supports_index_based_queue());
                 (
@@ -2951,7 +3105,12 @@ impl Muscx {
                 silent,
                 result,
             }
-        });
+        }) {
+            self.queue_save_at = Some(Instant::now() + Duration::from_secs(2));
+            if !silent {
+                self.message("Queue save was not queued. Wait briefly and retry.", true);
+            }
+        }
     }
     pub fn load_remote_queue(&mut self) {
         if self.queue_dirty && self.queue.tracks.is_empty() {
@@ -2968,7 +3127,7 @@ impl Muscx {
         self.message("Loading queue from server…", false);
         self.queue_writer.invalidate();
         let writer = self.queue_writer.clone();
-        self.work(move || {
+        if !self.work(move || {
             writer.barrier();
             let index_based = cached.unwrap_or_else(|| server.supports_index_based_queue());
             let result = server.play_queue(index_based).map_err(|e| e.to_string());
@@ -2977,7 +3136,12 @@ impl Muscx {
                 index_based,
                 result,
             }
-        });
+        }) {
+            self.message(
+                "Queue restore was not queued. Wait briefly and retry.",
+                true,
+            );
+        }
     }
     pub fn play_tracks(&mut self, tracks: Vec<Track>, start: usize) {
         let (tracks, start) = crate::playback::playback_order(
@@ -3206,7 +3370,7 @@ impl Muscx {
         let generation = self.search_generation.load(Ordering::Acquire);
         let current = self.search_generation.clone();
         self.search_loading = true;
-        self.work(move || {
+        if !self.work(move || {
             let result = if current.load(Ordering::Acquire) != generation {
                 Err("Search cancelled".into())
             } else {
@@ -3215,9 +3379,14 @@ impl Muscx {
                     .map_err(|e| e.to_string())
             };
             Reply::Search(query, generation, offset, result)
-        });
+        }) {
+            self.search_loading = false;
+            self.message("Search was not queued. Wait briefly and retry.", true);
+        }
     }
     pub(crate) fn queue_changed(&mut self) {
+        // Every local edit supersedes an in-flight restore or save snapshot.
+        self.queue_generation = self.queue_generation.wrapping_add(1);
         self.queue_dirty = true;
         self.checkpoint();
         self.queue_save_at = Some(Instant::now() + Duration::from_secs(2));

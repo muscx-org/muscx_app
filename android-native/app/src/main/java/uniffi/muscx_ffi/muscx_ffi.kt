@@ -3061,6 +3061,49 @@ public object FfiConverterTypeFfiArtistInfo: FfiConverterRustBuffer<FfiArtistInf
 
 
 
+data class FfiContributor (
+    var `role`: kotlin.String
+    , 
+    var `subRole`: kotlin.String
+    , 
+    var `artist`: FfiArtistCredit
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiContributor: FfiConverterRustBuffer<FfiContributor> {
+    override fun read(buf: ByteBuffer): FfiContributor {
+        return FfiContributor(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeFfiArtistCredit.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiContributor) = (
+            FfiConverterString.allocationSize(value.`role`) +
+            FfiConverterString.allocationSize(value.`subRole`) +
+            FfiConverterTypeFfiArtistCredit.allocationSize(value.`artist`)
+    )
+
+    override fun write(value: FfiContributor, buf: ByteBuffer) {
+            FfiConverterString.write(value.`role`, buf)
+            FfiConverterString.write(value.`subRole`, buf)
+            FfiConverterTypeFfiArtistCredit.write(value.`artist`, buf)
+    }
+}
+
+
+
 data class FfiDeviceInfo (
     var `deviceId`: kotlin.String
     , 
@@ -3533,6 +3576,12 @@ data class FfiTrack (
     var `starred`: kotlin.String
     , 
     var `userRating`: kotlin.UByte
+    , 
+    var `albumArtist`: kotlin.String = "" 
+    , 
+    var `albumArtists`: List<FfiArtistCredit> = listOf() 
+    , 
+    var `contributors`: List<FfiContributor> = listOf() 
     
 ){
     
@@ -3568,6 +3617,9 @@ public object FfiConverterTypeFfiTrack: FfiConverterRustBuffer<FfiTrack> {
             FfiConverterULong.read(buf),
             FfiConverterString.read(buf),
             FfiConverterUByte.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeFfiArtistCredit.read(buf),
+            FfiConverterSequenceTypeFfiContributor.read(buf),
         )
     }
 
@@ -3590,7 +3642,10 @@ public object FfiConverterTypeFfiTrack: FfiConverterRustBuffer<FfiTrack> {
             FfiConverterUInt.allocationSize(value.`samplingRate`) +
             FfiConverterULong.allocationSize(value.`size`) +
             FfiConverterString.allocationSize(value.`starred`) +
-            FfiConverterUByte.allocationSize(value.`userRating`)
+            FfiConverterUByte.allocationSize(value.`userRating`) +
+            FfiConverterString.allocationSize(value.`albumArtist`) +
+            FfiConverterSequenceTypeFfiArtistCredit.allocationSize(value.`albumArtists`) +
+            FfiConverterSequenceTypeFfiContributor.allocationSize(value.`contributors`)
     )
 
     override fun write(value: FfiTrack, buf: ByteBuffer) {
@@ -3613,6 +3668,9 @@ public object FfiConverterTypeFfiTrack: FfiConverterRustBuffer<FfiTrack> {
             FfiConverterULong.write(value.`size`, buf)
             FfiConverterString.write(value.`starred`, buf)
             FfiConverterUByte.write(value.`userRating`, buf)
+            FfiConverterString.write(value.`albumArtist`, buf)
+            FfiConverterSequenceTypeFfiArtistCredit.write(value.`albumArtists`, buf)
+            FfiConverterSequenceTypeFfiContributor.write(value.`contributors`, buf)
     }
 }
 
@@ -4526,6 +4584,34 @@ public object FfiConverterSequenceTypeFfiArtistCredit: FfiConverterRustBuffer<Li
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFfiArtistCredit.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiContributor: FfiConverterRustBuffer<List<FfiContributor>> {
+    override fun read(buf: ByteBuffer): List<FfiContributor> {
+        val len = buf.getInt()
+        return List<FfiContributor>(len) {
+            FfiConverterTypeFfiContributor.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiContributor>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiContributor.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiContributor>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiContributor.write(it, buf)
         }
     }
 }

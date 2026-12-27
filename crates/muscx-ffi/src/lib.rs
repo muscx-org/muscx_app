@@ -5,8 +5,8 @@ use muscx_core::{
         RepeatMode, ServerMessage,
     },
     model::{
-        Album, Artist, ArtistCredit, ArtistInfo, Library, Lyrics, LyricsLine, Playlist,
-        SearchResults, Track,
+        Album, Artist, ArtistCredit, ArtistInfo, Contributor, Library, Lyrics, LyricsLine,
+        Playlist, SearchResults, Track,
     },
     server::{FavoriteKind, PlaylistUpdate, RemotePlayQueue, Server},
     session::SavedSession,
@@ -116,6 +116,23 @@ impl From<ArtistCredit> for FfiArtistCredit {
 }
 
 #[derive(Clone, Debug, uniffi::Record)]
+pub struct FfiContributor {
+    pub role: String,
+    pub sub_role: String,
+    pub artist: FfiArtistCredit,
+}
+
+impl From<Contributor> for FfiContributor {
+    fn from(value: Contributor) -> Self {
+        Self {
+            role: value.role,
+            sub_role: value.sub_role,
+            artist: value.artist.into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, uniffi::Record)]
 pub struct FfiTrack {
     pub id: String,
     pub title: String,
@@ -136,6 +153,12 @@ pub struct FfiTrack {
     pub size: u64,
     pub starred: String,
     pub user_rating: u8,
+    #[uniffi(default = "")]
+    pub album_artist: String,
+    #[uniffi(default)]
+    pub album_artists: Vec<FfiArtistCredit>,
+    #[uniffi(default)]
+    pub contributors: Vec<FfiContributor>,
 }
 
 impl From<Track> for FfiTrack {
@@ -146,6 +169,9 @@ impl From<Track> for FfiTrack {
             artist: value.artist,
             artist_id: value.artist_id,
             artists: value.artists.into_iter().map(Into::into).collect(),
+            album_artist: value.album_artist,
+            album_artists: value.album_artists.into_iter().map(Into::into).collect(),
+            contributors: value.contributors.into_iter().map(Into::into).collect(),
             album: value.album,
             album_id: value.album_id,
             duration: value.duration,
@@ -916,17 +942,7 @@ impl MuscxConnect {
         message_json: String,
         now_ms: u64,
     ) -> Result<FfiConnectEvent, MuscxCoreError> {
-        if message_json.len() > muscx_core::connect::MAX_MESSAGE_BYTES {
-            return Err(core_err("Connect message is too large"));
-        }
-        let msg: ServerMessage =
-            serde_json::from_str(&message_json).map_err(|e| core_err(e.to_string()))?;
-        Ok(self
-            .session
-            .lock()
-            .map_err(|_| core_err("Lock poisoned"))?
-            .apply_incoming(msg, now_ms)
-            .into())
+        Ok(self.apply_message(&message_json, now_ms)?.into())
     }
 
     pub fn publish_local_state_json(
@@ -964,10 +980,7 @@ impl MuscxConnect {
         message_json: String,
         now_ms: u64,
     ) -> Result<String, MuscxCoreError> {
-        let msg: ServerMessage =
-            serde_json::from_str(&message_json).map_err(|e| core_err(e.to_string()))?;
-        let mut session = self.session.lock().map_err(|_| core_err("Lock poisoned"))?;
-        let event = session.apply_incoming(msg, now_ms);
+        let event = self.apply_message(&message_json, now_ms)?;
         let value = match event {
             ConnectEvent::None => serde_json::json!({ "event": "none" }),
             ConnectEvent::DevicesUpdated(devices) => {
@@ -1033,6 +1046,20 @@ impl MuscxConnect {
     }
 }
 
+impl MuscxConnect {
+    fn apply_message(&self, json: &str, now_ms: u64) -> Result<ConnectEvent, MuscxCoreError> {
+        if json.len() > muscx_core::connect::MAX_MESSAGE_BYTES {
+            return Err(core_err("Connect message is too large"));
+        }
+        let msg: ServerMessage = serde_json::from_str(json).map_err(|e| core_err(e.to_string()))?;
+        Ok(self
+            .session
+            .lock()
+            .map_err(|_| core_err("Lock poisoned"))?
+            .apply_incoming(msg, now_ms))
+    }
+}
+
 #[uniffi::export]
 pub fn cover_color_rgb(bytes: Vec<u8>) -> Option<u32> {
     artwork::cover_color(&bytes)
@@ -1046,6 +1073,33 @@ pub fn last_fm_url(artist: String, album: Option<String>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn both_incoming_apis_bound_messages_before_parsing() {
+        let session = MuscxConnect::new("pc".into(), "PC".into(), FfiPlatform::Windows);
+        let json = format!(
+            r#"{{"type":"pong","sent_at_ms":0}}{}"#,
+            " ".repeat(muscx_core::connect::MAX_MESSAGE_BYTES)
+        );
+        for result in [
+            session.apply_incoming(json.clone(), 0).map(|_| ()),
+            session.apply_incoming_json(json, 0).map(|_| ()),
+        ] {
+            assert_eq!(
+                result.unwrap_err().to_string(),
+                "Connect message is too large"
+            );
+        }
+    }
+    #[test]
+    fn track_conversion_retains_album_artists_and_contributors() {
+        let track: Track = serde_json::from_str(r#"{"id":"song","title":"Song","albumArtist":"Album Artist","albumArtists":[{"id":"a","name":"Album Artist"}],"contributors":[{"role":"composer","subRole":"piano","artist":{"id":"c","name":"Composer"}}]}"#).unwrap();
+        let ffi: FfiTrack = track.into();
+        assert_eq!(ffi.album_artist, "Album Artist");
+        assert_eq!(ffi.album_artists[0].id, "a");
+        assert_eq!(ffi.contributors[0].role, "composer");
+        assert_eq!(ffi.contributors[0].sub_role, "piano");
+        assert_eq!(ffi.contributors[0].artist.name, "Composer");
+    }
     #[test]
     fn exported_client_preserves_authentication_and_rejects_invalid_sessions() {
         let client = MuscxClient::new(

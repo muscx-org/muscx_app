@@ -1,16 +1,10 @@
 # Multi-stage build for the muscx WebSocket Connect relay.
-FROM rust:bookworm AS builder
+FROM rust:1.99.1-bookworm AS builder
 WORKDIR /src
 
-# Copy manifests first for better dependency layer caching.
-COPY Cargo.toml Cargo.lock ./
-COPY crates/muscx-core/Cargo.toml crates/muscx-core/Cargo.toml
-COPY crates/muscx-relay/Cargo.toml crates/muscx-relay/Cargo.toml
-COPY crates/muscx-desktop/Cargo.toml crates/muscx-desktop/Cargo.toml
-COPY crates/muscx-ffi/Cargo.toml crates/muscx-ffi/Cargo.toml
-
-COPY crates/muscx-core crates/muscx-core
-COPY crates/muscx-relay crates/muscx-relay
+# Cargo loads every member's targets even when building only the relay.
+COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY crates crates
 
 RUN cargo build -p muscx-relay --release --locked --bin muscx-relay
 

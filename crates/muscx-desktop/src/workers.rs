@@ -22,6 +22,12 @@ impl Default for Workers {
     }
 }
 impl Workers {
+    #[cfg(test)]
+    pub fn disconnected() -> Self {
+        let (tx, _rx) = mpsc::sync_channel(1);
+        Self(tx)
+    }
+
     pub fn submit(&self, job: impl FnOnce() + Send + 'static) -> bool {
         self.0.try_send(Box::new(job)).is_ok()
     }

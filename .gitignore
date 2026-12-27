@@ -11,3 +11,6 @@
 **/keystore.properties
 *.jks
 *.keystore
+/crates/muscx-ffi/tests/kotlin/.gradle/
+/crates/muscx-ffi/tests/kotlin/.kotlin/
+/crates/muscx-ffi/tests/kotlin/build/

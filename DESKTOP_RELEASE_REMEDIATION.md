@@ -1,5 +1,7 @@
 # Desktop release remediation
 
+Updated 2026-12-27: this document's verification record is historical. [Workspace remediation](CRATES_RELEASE_REMEDIATION.md) records the subsequent fixes and current acceptance gates. Desktop playlist editing and server lyrics are now candidate features requiring real-server acceptance; the original exclusion below is superseded. Content accessibility remains implementation work.
+
 Implementation follow-up to [the original review](DESKTOP_RELEASE_REVIEW.md), completed against the current working tree on 2026-12-26. Application changes stay native Rust/GPUI. Existing Android working-tree edits were preserved.
 
 The reproduced intermittent playback stall is fixed: normal end-file events are retained and matched to the current libmpv playlist occurrence. Real streams no longer advance based on rounded server metadata or a transient EOF property. Stale completion/error events cannot stop or advance a replacement load. Actual libmpv tests cover three consecutive completions, seek/pause/readiness and untrusted TLS rejection.
@@ -44,7 +46,7 @@ The reproduced intermittent playback stall is fixed: normal end-file events are 
 - Home labels say Recently added and From your library; artist previews are not called Popular. Songs opens an explicitly labeled loaded-song view, and Playlists opens the collection index.
 - Queue occurrence indexes distinguish duplicates. Detail density follows the preference; Original format no longer assumes FLAC.
 - Windows system media controls/media keys are implemented using SMTC. Actual hardware, sleep/wake, Bluetooth and output-device acceptance remains open; the default system output is used.
-- Offline downloads/disk media cache, gapless playback, recommendations/history, real server lyrics, scrobbling, desktop playlist editing, a device selector and iOS remain explicitly outside the first Windows release scope. They are not represented as implemented.
+- Offline downloads/disk media cache, gapless playback, recommendations/history, scrobbling, a device selector and iOS remain outside the first Windows release scope. Server lyrics and desktop playlist editing are implemented candidate features with acceptance gates in the current release instructions.
 - Playback guards, state storage, bounded workers, parallel catalog resolution, diagnostics and Windows media integration are separate modules. The GPUI shell still orchestrates them; splitting every screen/controller further is maintenance work rather than proof of release readiness.
 
 ## Verification record
