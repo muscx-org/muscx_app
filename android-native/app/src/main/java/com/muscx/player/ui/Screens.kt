@@ -2873,26 +2873,8 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                 )
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 24.dp),
     ) {
-        // Subtle Apple Music-style top grabber (tap to minimize; top album header removed)
-        Box(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .clickable(onClick = { vm.navigateBack() })
-                    .padding(top = 6.dp, bottom = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier =
-                    Modifier.width(38.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(MuscxRadius.Pill))
-                        .background(Color.White.copy(alpha = 0.28f))
-            )
-        }
-
         if (current != null) {
             val artScale by
                 animateFloatAsState(
@@ -2906,31 +2888,53 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                     animationSpec = spring(dampingRatio = 0.78f, stiffness = 320f),
                     label = "artworkElevation",
                 )
-            Box(
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp, bottom = 24.dp),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                CoverArt(
-                    vm = vm,
-                    coverId = current.coverArt,
-                    title = current.album,
-                    size = artworkMax,
-                    cornerRadius = MuscxRadius.Lg,
+            // Top 61.8% zone: subtle grabber + artwork centered above the golden-ratio line
+            Column(modifier = Modifier.weight(0.618f).fillMaxWidth()) {
+                Box(
                     modifier =
-                        Modifier.graphicsLayer {
-                                scaleX = artScale
-                                scaleY = artScale
-                            }
-                            .shadow(
-                                elevation = artElevation,
-                                shape = RoundedCornerShape(MuscxRadius.Lg),
-                                ambientColor = Color.Black.copy(alpha = 0.55f),
-                                spotColor = Color.Black.copy(alpha = 0.65f),
-                            ),
-                )
+                        Modifier.fillMaxWidth()
+                            .clickable(onClick = { vm.navigateBack() })
+                            .padding(top = 12.dp, bottom = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier =
+                            Modifier.width(38.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(MuscxRadius.Pill))
+                                .background(Color.White.copy(alpha = 0.28f))
+                    )
+                }
+                Box(
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CoverArt(
+                        vm = vm,
+                        coverId = current.coverArt,
+                        title = current.album,
+                        size = artworkMax,
+                        cornerRadius = MuscxRadius.Lg,
+                        modifier =
+                            Modifier.graphicsLayer {
+                                    scaleX = artScale
+                                    scaleY = artScale
+                                }
+                                .shadow(
+                                    elevation = artElevation,
+                                    shape = RoundedCornerShape(MuscxRadius.Lg),
+                                    ambientColor = Color.Black.copy(alpha = 0.55f),
+                                    spotColor = Color.Black.copy(alpha = 0.65f),
+                                ),
+                    )
+                }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            // Bottom 38.2% zone: starts strictly at 61.8% of the screen height
+            Column(
+                modifier = Modifier.weight(0.382f).fillMaxWidth().padding(bottom = 12.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -3255,6 +3259,21 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                 }
             }
         } else {
+            Box(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .clickable(onClick = { vm.navigateBack() })
+                        .padding(top = 12.dp, bottom = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier =
+                        Modifier.width(38.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(MuscxRadius.Pill))
+                            .background(Color.White.copy(alpha = 0.28f))
+                )
+            }
             Box(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center,
