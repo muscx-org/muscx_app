@@ -3048,23 +3048,14 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                             val isLossless =
                                 current.suffix.lowercase() in
                                     listOf("flac", "alac", "wav", "aiff")
-                            Row(
+                            Box(
                                 modifier =
                                     Modifier.clip(RoundedCornerShape(6.dp))
                                         .background(Color.White.copy(alpha = 0.12f))
                                         .clickable { showQualityInfo = true }
                                         .padding(horizontal = 8.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                if (isLossless) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_lossless),
-                                        contentDescription = null,
-                                        tint = Color.White.copy(alpha = 0.9f),
-                                        modifier = Modifier.size(13.dp),
-                                    )
-                                }
                                 Text(
                                     text = if (isLossless) "Lossless" else badge,
                                     style =
@@ -3072,7 +3063,7 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                                             fontSize = 11.sp,
                                             lineHeight = 14.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = Color.White.copy(alpha = 0.9f),
+                                            color = Color.White.copy(alpha = 0.68f),
                                         ),
                                 )
                             }
