@@ -1,6 +1,17 @@
 package com.muscx.player.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
@@ -70,6 +81,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -2882,9 +2894,21 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
         }
 
         if (current != null) {
+            val artScale by
+                animateFloatAsState(
+                    targetValue = if (ui.playing) 1f else 0.82f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f),
+                    label = "artworkScale",
+                )
+            val artElevation by
+                animateDpAsState(
+                    targetValue = if (ui.playing) 28.dp else 8.dp,
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 320f),
+                    label = "artworkElevation",
+                )
             Box(
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = 12.dp),
-                contentAlignment = Alignment.Center,
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp, bottom = 24.dp),
+                contentAlignment = Alignment.TopCenter,
             ) {
                 CoverArt(
                     vm = vm,
@@ -2892,10 +2916,21 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                     title = current.album,
                     size = artworkMax,
                     cornerRadius = MuscxRadius.Lg,
+                    modifier =
+                        Modifier.graphicsLayer {
+                                scaleX = artScale
+                                scaleY = artScale
+                            }
+                            .shadow(
+                                elevation = artElevation,
+                                shape = RoundedCornerShape(MuscxRadius.Lg),
+                                ambientColor = Color.Black.copy(alpha = 0.55f),
+                                spotColor = Color.Black.copy(alpha = 0.65f),
+                            ),
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -3088,15 +3123,24 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                                 .clickable { vm.togglePlay() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            painter =
-                                painterResource(
-                                    if (ui.playing) R.drawable.ic_pause else R.drawable.ic_play
-                                ),
-                            contentDescription = if (ui.playing) "Pause" else "Play",
-                            tint = MuscxColors.OnPrimaryContainer,
-                            modifier = Modifier.size(32.dp),
-                        )
+                        AnimatedContent(
+                            targetState = ui.playing,
+                            transitionSpec = {
+                                (fadeIn(tween(150)) + scaleIn(initialScale = 0.72f, animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow)))
+                                    .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.72f))
+                            },
+                            label = "playPauseIcon",
+                        ) { isPlaying ->
+                            Icon(
+                                painter =
+                                    painterResource(
+                                        if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play
+                                    ),
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                tint = MuscxColors.OnPrimaryContainer,
+                                modifier = Modifier.size(32.dp),
+                            )
+                        }
                     }
                     CircleIconButton(
                         iconRes = R.drawable.ic_skip_next,
@@ -3129,7 +3173,7 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
 
                 // Bottom action strip: Lyrics / Devices / Timer / Queue with >= 48dp touch targets
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
