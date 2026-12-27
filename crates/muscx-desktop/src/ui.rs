@@ -4,18 +4,11 @@ use crate::{
     layout::{DIVIDER_WIDTH, Divider, PanelDrag, PanelSizes},
     library_editor::{Choice, PlaylistDialog, collection_duration, collection_rows, counted},
     model::*,
+    theme::*,
 };
 use gpui::{prelude::*, *};
 
-const BG: u32 = 0x000000;
-const PANEL: u32 = 0x161616;
-const ELEV: u32 = 0x222222;
-const BORDER: u32 = 0x333333;
-const TEXT: u32 = 0xf2f2f2;
-const SECONDARY: u32 = 0xbdbdbd;
-const MUTED: u32 = 0x929292;
-const ACCENT: u32 = 0xeeeeee;
-const ACTIVE: u32 = ACCENT;
+// Existing status roles remain neutral alongside the adapted reference palette.
 const GREEN: u32 = 0xd0d0d0;
 const PINK: u32 = 0xdddddd;
 const ORANGE: u32 = 0xbcbcbc;
@@ -33,13 +26,7 @@ fn scroll_axis_only<T: Styled>(mut element: T) -> T {
     element
 }
 fn panel() -> Div {
-    col()
-        .p_5()
-        .gap_4()
-        .rounded(px(16.))
-        .bg(rgb(PANEL))
-        .border_1()
-        .border_color(rgb(BORDER))
+    col().p_5().gap_4().rounded(px(CARD_RADIUS)).bg(rgb(CARD))
 }
 fn text(value: impl Into<SharedString>, size: f32, color: u32) -> Div {
     div()
@@ -49,11 +36,11 @@ fn text(value: impl Into<SharedString>, size: f32, color: u32) -> Div {
         .child(crate::label::LabelText(value.into()))
 }
 fn caption(value: impl Into<SharedString>, color: u32) -> Div {
-    text(value, 12., color).font_family("Nunito")
+    text(value, 12., color).font_family(FONT)
 }
 fn heading(value: impl Into<SharedString>, size: f32) -> Div {
     text(value, size, TEXT)
-        .font_family("Nunito")
+        .font_family(FONT)
         .font_weight(FontWeight::BOLD)
 }
 fn icon(name: &str, size: f32, color: u32) -> Svg {
@@ -93,6 +80,8 @@ fn field(input: &Entity<TextInput>, cx: &App) -> Stateful<Div> {
         .border_1()
         .border_color(rgb(BORDER))
         .bg(rgb(BG))
+        .track_focus(&focus)
+        .focus(|style| style.border_color(rgb(TEXT)))
         .child(input.clone())
         .cursor_text()
         .on_click(move |_, window, _| window.focus(&focus))
@@ -109,7 +98,7 @@ fn card_corner_mask() -> impl IntoElement {
     canvas(
         |_, _, _| {},
         |bounds, _, window, _| {
-            let radius = 16.;
+            let radius = PANEL_RADIUS;
             let width = f32::from(bounds.size.width);
             let height = f32::from(bounds.size.height);
             for (right, bottom) in [(false, false), (true, false), (false, true), (true, true)] {
@@ -915,7 +904,7 @@ impl Muscx {
                 el.tooltip(move |_, cx| cx.new(|_| ControlTooltip(tooltip.clone())).into())
             })
             .when(self.keyboard_focus_visible, |el| {
-                el.focus(|style| style.bg(rgb(0x303030)))
+                el.focus(|style| style.border_color(rgb(if primary { ON_ACCENT } else { TEXT })))
             })
             .on_key_down(cx.listener(|_, event: &KeyDownEvent, _, cx| {
                 if matches!(event.keystroke.key.as_str(), "enter" | "space") {
@@ -923,17 +912,20 @@ impl Muscx {
                 }
             }))
             .gap_2()
-            .px_3()
+            .px_4()
             .h(px(36.))
             .flex_shrink_0()
             .rounded_full()
+            .border_1()
+            .border_color(transparent_black())
             .bg(rgb(if primary { ACCENT } else { ELEV }))
-            .text_size(px(12.))
-            .text_color(rgb(if primary { 0x161616 } else { TEXT }))
+            .text_size(px(14.))
+            .font_weight(FontWeight::BOLD)
+            .text_color(rgb(if primary { ON_ACCENT } else { TEXT }))
             .cursor_pointer()
-            .hover(|s| s.bg(rgb(if primary { 0xffffff } else { 0x2c2c2c })))
+            .hover(|s| s.bg(rgb(if primary { TEXT } else { HOVER })))
             .when_some(glyph, |el, g| {
-                el.child(icon(g, 16., if primary { 0x161616 } else { ACCENT }))
+                el.child(icon(g, 16., if primary { ON_ACCENT } else { ACCENT }))
             })
             .when(!label.is_empty(), |el| el.child(label.to_owned()))
             .on_click(cx.listener(move |this, _, window, cx| {
@@ -975,7 +967,7 @@ impl Muscx {
             .tab_index(0)
             .tooltip(move |_, cx| cx.new(|_| ControlTooltip(tooltip.clone())).into())
             .when(self.keyboard_focus_visible, |el| {
-                el.focus(|style| style.bg(rgb(0x303030)))
+                el.focus(|style| style.border_color(rgb(TEXT)))
             })
             .on_key_down(cx.listener(|_, event: &KeyDownEvent, _, cx| {
                 if matches!(event.keystroke.key.as_str(), "enter" | "space") {
@@ -986,8 +978,10 @@ impl Muscx {
             .size(px(36.))
             .flex_shrink_0()
             .rounded_full()
+            .border_1()
+            .border_color(transparent_black())
             .cursor_pointer()
-            .hover(|s| s.bg(rgb(ELEV)))
+            .hover(|s| s.bg(rgb(HOVER)))
             .child(icon(
                 if glyph == "heart" && active {
                     "heart-filled"
@@ -1155,7 +1149,7 @@ impl Muscx {
             })
     }
     fn artwork(&self, art: &str, title: &str, edge: f32) -> AnyElement {
-        self.artwork_with_radius(art, title, edge, if edge < 80. { 4. } else { 12. })
+        self.artwork_with_radius(art, title, edge, if edge < 80. { 4. } else { ART_RADIUS })
     }
     fn artwork_with_radius(&self, art: &str, title: &str, edge: f32, radius: f32) -> AnyElement {
         let fallback = col()
@@ -1165,8 +1159,6 @@ impl Muscx {
             .p(px((edge / 10.).clamp(4., 16.)))
             .bg(rgb(0x282828))
             .rounded(px(radius))
-            .border_1()
-            .border_color(rgb(BORDER))
             .overflow_hidden()
             .child(caption(
                 if self.fallback {
@@ -1209,8 +1201,6 @@ impl Muscx {
                 .flex_shrink_0()
                 .object_fit(ObjectFit::Cover)
                 .rounded(px(radius))
-                .border_1()
-                .border_color(rgb(BORDER))
                 .into_any_element()
         } else {
             let requests = self.artwork_requests.clone();
@@ -1318,7 +1308,7 @@ impl Muscx {
                 .items_center()
                 .p_2()
                 .gap_3()
-                .rounded(px(16.))
+                .rounded(px(PANEL_RADIUS))
                 .bg(rgb(PANEL))
                 .child(self.ib("expand-sidebar", "list", true, cx, |s, _, _| {
                     s.compact_sidebar = false
@@ -1384,7 +1374,7 @@ impl Muscx {
             .min_w_0()
             .h_full()
             .flex_shrink_0()
-            .rounded(px(16.))
+            .rounded(px(PANEL_RADIUS))
             .bg(rgb(PANEL))
             .p_4()
             .gap_4()
@@ -1546,6 +1536,16 @@ impl Muscx {
                 )
             }
         };
+        let selected = page.as_ref().is_some_and(|page| page == &self.page)
+            || artist.as_ref().is_some_and(|artist| {
+                self.page == Page::Artists
+                    && self.artist_detail
+                    && if artist.id.is_empty() {
+                        artist.name == self.selected_artist
+                    } else {
+                        artist.id == self.selected_artist_id
+                    }
+            });
         let subtitle_view = if let SidebarItem::Album(i) = entry {
             self.library
                 .albums
@@ -1595,12 +1595,13 @@ impl Muscx {
             .h(px(64.))
             .p_2()
             .gap_3()
-            .rounded(px(10.))
+            .rounded(px(CARD_RADIUS))
+            .when(selected, |el| el.bg(rgb(ELEV)))
             .focusable()
             .tab_index(0)
             .focus(|style| style.bg(rgb(ELEV)))
             .cursor_pointer()
-            .hover(|style| style.bg(rgb(ELEV)))
+            .hover(|style| style.bg(rgb(HOVER)))
             .child(art)
             .child(
                 col()
@@ -1609,6 +1610,7 @@ impl Muscx {
                     .gap_1()
                     .child(
                         text(title, 14., TEXT)
+                            .when(selected, |el| el.font_weight(FontWeight::BOLD))
                             .w_full()
                             .min_w_0()
                             .whitespace_normal()
@@ -1716,8 +1718,19 @@ impl Muscx {
                             .gap_3()
                             .px_4()
                             .h(px(44.))
-                            .bg(rgb(PANEL))
+                            .bg(rgb(ELEV))
                             .rounded_full()
+                            .border_1()
+                            .border_color(transparent_black())
+                            .when(self.search.focus_handle(cx).is_focused(window), |el| {
+                                el.border_color(rgb(TEXT))
+                            })
+                            .id("global-search-field")
+                            .cursor_text()
+                            .hover(|style| style.bg(rgb(HOVER)))
+                            .on_click(cx.listener(|s, _, w, cx| {
+                                w.focus(&s.search.focus_handle(cx));
+                            }))
                             .child(icon("search", 21., SECONDARY))
                             .child(div().flex_1().min_w_0().child(self.search.clone()))
                             .when(self.search.read(cx).content.is_empty(), |el| {
@@ -1846,14 +1859,22 @@ impl Muscx {
         col()
             .id(("album-card", index))
             .w(px(edge))
+            .min_w_0()
+            .flex_shrink_0()
+            .p_2()
             .gap_2()
+            .focusable()
+            .tab_index(0)
+            .when(self.keyboard_focus_visible, |el| {
+                el.focus(|style| style.bg(rgb(HOVER)))
+            })
             .cursor_pointer()
-            .rounded(px(12.))
-            .hover(|s| s.bg(rgb(PANEL)))
+            .rounded(px(CARD_RADIUS))
+            .hover(|s| s.bg(rgb(ELEV)))
             .child(
                 div()
                     .relative()
-                    .child(self.artwork(&album.cover_art, &album.name, edge))
+                    .child(self.artwork(&album.cover_art, &album.name, (edge - 16.).max(32.)))
                     .when(active, |el| {
                         el.child(
                             div()
@@ -1866,10 +1887,10 @@ impl Muscx {
             )
             .child(
                 text(album.name.clone(), 14., if active { ACCENT } else { TEXT })
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(FontWeight::BOLD)
                     .whitespace_normal()
                     .text_ellipsis()
-                    .line_clamp(1),
+                    .line_clamp(2),
             )
             .child(
                 row()
@@ -1879,7 +1900,7 @@ impl Muscx {
                         self.artist_links(
                             ("album-card-artists", index),
                             self.library.album_artist_credits(album),
-                            12.,
+                            13.,
                             SECONDARY,
                             cx,
                         )
@@ -1889,7 +1910,15 @@ impl Muscx {
                         el.child(caption(format!("· {}", album.year), SECONDARY).flex_shrink_0())
                     }),
             )
-            .on_click(cx.listener(move |s, _, _, cx| s.navigate(Page::Album(id.clone()), cx)))
+            .on_key_down(cx.listener(|_, event: &KeyDownEvent, _, cx| {
+                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                    cx.stop_propagation();
+                }
+            }))
+            .on_click(cx.listener(move |s, _, window, cx| {
+                window.focus(&s.focus);
+                s.navigate(Page::Album(id.clone()), cx);
+            }))
     }
     fn album_grid(&self, albums: &[Album], columns: usize, edge: f32, cx: &Context<Self>) -> Div {
         let albums = std::sync::Arc::new(albums.to_vec());
@@ -1923,40 +1952,10 @@ impl Muscx {
         cx: &Context<Self>,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
-        let action = std::rc::Rc::new(action);
-
-        let background = if active { TEXT } else { 0x303030 };
-        row()
-            .id(id)
-            .focusable()
-            .tab_index(0)
-            .when(self.keyboard_focus_visible, |el| {
-                el.focus(|style| style.bg(rgb(0x303030)))
-            })
-            .on_key_down(cx.listener(|_, event: &KeyDownEvent, _, cx| {
-                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                    cx.stop_propagation();
-                }
-            }))
-            .gap_2()
+        self.button(id, label, None, active, cx, action)
             .px_3()
-            .flex_shrink_0()
-            .rounded_full()
-            .cursor_pointer()
             .h(px(32.))
-            .bg(rgb(background))
             .text_size(px(13.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(rgb(if active { BG } else { TEXT }))
-            .hover(move |s| {
-                let color = if active { 0xffffff } else { 0x3d3d3d };
-                s.bg(rgb(color))
-            })
-            .child(label.to_owned())
-            .on_click(cx.listener(move |this, _, window, cx| {
-                action(this, window, cx);
-                cx.notify();
-            }))
     }
     fn home_shelf(&self, id: &'static str, albums: &[&Album], cx: &Context<Self>) -> Stateful<Div> {
         row()
@@ -1968,38 +1967,79 @@ impl Muscx {
             .pb_2()
             .overflow_x_scroll()
             .map(scroll_axis_only)
-            .children(albums.iter().take(12).enumerate().map(|(i, album)| {
-                let album_id = album.id.clone();
-                col()
-                    .id(("home-shelf-album", i))
-                    .w(px(188.))
-                    .flex_shrink_0()
-                    .p_2()
-                    .gap_2()
-                    .rounded(px(8.))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(rgb(ELEV)))
-                    .child(self.artwork(&album.cover_art, &album.name, 172.))
+            .children(
+                albums
+                    .iter()
+                    .take(12)
+                    .enumerate()
+                    .map(|(i, album)| self.album_card(album, 188., cx, i)),
+            )
+    }
+    fn continue_listening(&self, track: &Track, width: f32, cx: &Context<Self>) -> Div {
+        let narrow = width < 640.;
+        col()
+            .gap_3()
+            .child(heading("Continue listening", 24.))
+            .child(
+                row()
+                    .when(narrow, |el| el.flex_col().items_start())
+                    .gap_4()
+                    .p_4()
+                    .rounded(px(CARD_RADIUS))
+                    .bg(self.cover_gradient(self.library.track_cover(track)))
                     .child(
-                        text(album.name.clone(), 14., TEXT)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .line_clamp(2),
+                        row()
+                            .flex_1()
+                            .min_w_0()
+                            .gap_4()
+                            .child(self.track_artwork(track, 80.))
+                            .child(
+                                col()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .gap_1()
+                                    .child(
+                                        self.track_album_link("resume-album", track, 18., TEXT, cx)
+                                            .font_weight(FontWeight::BOLD),
+                                    )
+                                    .child(self.artist_links(
+                                        "resume-artists",
+                                        self.library.track_artist_credits(track),
+                                        13.,
+                                        SECONDARY,
+                                        cx,
+                                    ))
+                                    .child(
+                                        caption(
+                                            format!(
+                                                "{} into {}",
+                                                duration(self.progress as u32),
+                                                track.album
+                                            ),
+                                            SECONDARY,
+                                        )
+                                        .line_clamp(1),
+                                    ),
+                            ),
                     )
                     .child(
-                        self.artist_links(
-                            ("shelf-artists", i),
-                            self.library.album_artist_credits(album),
-                            13.,
-                            SECONDARY,
+                        self.button(
+                            "resume-session",
+                            if self.playing { "Open queue" } else { "Resume" },
+                            Some(if self.playing { "queue" } else { "play" }),
+                            true,
                             cx,
+                            |s, _, cx| {
+                                if s.playing {
+                                    s.navigate(Page::Playing, cx);
+                                } else {
+                                    s.start_current_at(s.progress, true);
+                                }
+                            },
                         )
-                        .max_h(px(39.)),
-                    )
-                    .on_click(cx.listener(move |s, _, w, cx| {
-                        w.focus(&s.focus);
-                        s.navigate(Page::Album(album_id.clone()), cx);
-                    }))
-            }))
+                        .h(px(40.)),
+                    ),
+            )
     }
     fn home(&self, width: f32, cx: &Context<Self>) -> Div {
         let albums = &self.library.albums;
@@ -2037,20 +2077,16 @@ impl Muscx {
                 .child(self.home_pill("home-albums","Albums",false,cx,|s,_,cx|s.navigate(Page::Albums,cx)))
                 .child(self.home_pill("home-playlists","Playlists",false,cx,|s,_,cx|s.navigate(Page::Playlists,cx)))
                 .child(self.home_pill("home-favorites","Favorites",false,cx,|s,_,cx|s.navigate(Page::Favorites,cx))))
-            .when_some(self.queue.now(), |el,t| el.child(panel().gap_2()
-                .child(heading("Continue listening",22.))
-                .child(text(format!("{} · {}",t.title,t.artist),14.,TEXT).w_full().line_clamp(2))
-                .child(caption(format!("{} into {}",duration(self.progress as u32),t.album),SECONDARY))
-                .child(self.button("resume-session",if self.playing {"Open queue"}else{"Resume on this computer"},Some("play"),true,cx,|s,_,cx|{if s.playing{s.navigate(Page::Playing,cx);}else{s.start_current_at(s.progress,true);}}))))
-            .when(!pinned.is_empty() || !pinned_playlists.is_empty(), |el| el.child(col().gap_3().child(heading("Pinned",22.))
+            .when_some(self.queue.now(), |el, track| el.child(self.continue_listening(track, width, cx)))
+            .when(!pinned.is_empty() || !pinned_playlists.is_empty(), |el| el.child(col().gap_3().child(heading("Pinned",24.))
                 .when(!pinned.is_empty(), |el|el.child(self.home_shelf("home-pinned",&pinned,cx)))
                 .child(row().gap_2().flex_wrap().children(pinned_playlists.into_iter().enumerate().map(|(i,p)|{
                     let id=p.id.clone();self.button(("home-pinned-playlist",i),&p.name,Some("playlist"),false,cx,move|s,_,cx|s.navigate(Page::Playlist(id.clone()),cx))
                 })))))
-            .when(!self.recently_played.is_empty(), |el| el.child(col().gap_3().child(heading("Recently played on this computer",22.)).child(self.detail_track_table(&self.recently_played,true,width,None,cx))))
-            .when(!recent.is_empty(), |el|el.child(col().gap_3().child(heading("Recently added",22.)).child(self.home_shelf("home-recents-scroll",&recent,cx))))
+            .when(!self.recently_played.is_empty(), |el| el.child(col().gap_3().child(heading("Recently played on this computer",24.)).child(self.detail_track_table(&self.recently_played,true,width,None,cx))))
+            .when(!recent.is_empty(), |el|el.child(col().gap_3().child(heading("Recently added",24.)).child(self.home_shelf("home-recents-scroll",&recent,cx))))
             .when(self.show_rediscovery && !rediscover.is_empty(), |el|el.child(col().gap_3()
-                .child(row().justify_between().child(heading("Rediscover your library",22.)).child(self.link("home-rotate","Refresh",cx,|s,_,_|s.reroll=s.reroll.wrapping_add(1))))
+                .child(row().justify_between().child(heading("Rediscover your library",24.)).child(self.link("home-rotate","Refresh",cx,|s,_,_|s.reroll=s.reroll.wrapping_add(1))))
                 .child(caption("Albums from your library outside the pinned and recently added shelves.",SECONDARY))
                 .child(self.home_shelf("home-picks-scroll",&rediscover,cx))))
             .when(albums.is_empty(),|el|el.child(self.empty("Your library is ready to explore","Browse playlists, search your server, or refresh the library.","album"))
@@ -2229,9 +2265,7 @@ impl Muscx {
         };
         let height = (tracks.len() as f32 * if self.compact { 44. } else { 56. }).clamp(0., 560.);
         col()
-            .rounded(px(12.))
-            .border_1()
-            .border_color(rgb(BORDER))
+            .w_full()
             .overflow_hidden()
             .child(
                 row()
@@ -2448,7 +2482,7 @@ impl Muscx {
             .focusable()
             .tab_index(0)
             .when(self.keyboard_focus_visible, |el| {
-                el.focus(|style| style.bg(rgb(0x303030)))
+                el.focus(|style| style.border_color(rgb(ON_ACCENT)))
             })
             .on_key_down(cx.listener(|_, event: &KeyDownEvent, _, cx| {
                 if matches!(event.keystroke.key.as_str(), "enter" | "space") {
@@ -2458,6 +2492,8 @@ impl Muscx {
             .size(px(edge))
             .flex_shrink_0()
             .rounded_full()
+            .border_2()
+            .border_color(transparent_black())
             .justify_center()
             .bg(rgb(ACCENT))
             .cursor_pointer()
@@ -2772,7 +2808,7 @@ impl Muscx {
     }
     fn featured_artist_shelf(&self, tracks: &[Track], cx: &Context<Self>) -> Div {
         let artists = self.library.featured_artists(tracks);
-        col().gap_3().child(heading("Featured artists", 22.)).child(
+        col().gap_3().child(heading("Featured artists", 24.)).child(
             row()
                 .id("featured-artists-scroll")
                 .min_w_0()
@@ -2824,7 +2860,7 @@ impl Muscx {
         )
     }
     fn playlist_shelf(&self, exclude: &str, cx: &Context<Self>) -> Div {
-        col().gap_3().child(heading("More playlists", 22.)).child(
+        col().gap_3().child(heading("More playlists", 24.)).child(
             row()
                 .id("related-playlists-scroll")
                 .min_w_0()
@@ -3024,13 +3060,13 @@ impl Muscx {
                 .when(!tracks.is_empty(), |el| el.child(self.detail_track_table(&filtered, playlist, width, source_indices.clone(), cx)))
                 .when(!tracks.is_empty() && filtered.is_empty(), |el| el.child(caption("No songs match your search.", SECONDARY)))
                 .when(playlist && !tracks.is_empty(), |el| el.child(self.featured_artist_shelf(&tracks, cx)))
-                .when(playlist && !album_refs.is_empty(), |el| el.child(col().gap_3().child(heading("Albums in this playlist", 22.))
+                .when(playlist && !album_refs.is_empty(), |el| el.child(col().gap_3().child(heading("Albums in this playlist", 24.))
                     .child(self.home_shelf("playlist-albums-scroll", &album_refs, cx))))
                 .when(!playlist, |el| el.child(col().gap_3()
-                    .child(heading(format!("More by {artist}"), 22.))
+                    .child(heading(format!("More by {artist}"), 24.))
                     .when(!more_by.is_empty(), |el| el.child(self.home_shelf("more-by-artist-scroll", &more_by, cx)))
                     .when(more_by.is_empty(), |el| el.child(text("No other releases by this artist are available in your library.", 13., SECONDARY)))))
-                .when(!playlist && !more_albums.is_empty(), |el| el.child(col().gap_3().child(heading("More albums", 22.))
+                .when(!playlist && !more_albums.is_empty(), |el| el.child(col().gap_3().child(heading("More albums", 24.))
                     .child(self.home_shelf("more-albums-scroll", &more_albums, cx))))
                 .when(self.library.playlists.iter().any(|p| !playlist || p.id != id), |el| el.child(self.playlist_shelf(if playlist { id } else { "" }, cx))))
     }
@@ -4070,7 +4106,7 @@ impl Muscx {
             .h_full()
             .min_w_0()
             .flex_shrink_0()
-            .rounded(px(16.))
+            .rounded(px(PANEL_RADIUS))
             .overflow_hidden()
             .child(self.now_playing_sidebar(width, cx))
             .when(self.queue_open, |el| {
@@ -4457,7 +4493,7 @@ impl Render for Muscx {
             .size_full()
             .bg(rgb(BG))
             .text_color(rgb(TEXT))
-            .font_family("Nunito")
+            .font_family(FONT)
             .text_size(px(14.))
             .line_height(px(20.))
             .capture_key_down(cx.listener(Self::playback_space_down))
@@ -4556,7 +4592,7 @@ impl Render for Muscx {
                                     .flex_shrink_0()
                                     .min_w_0()
                                     .h_full()
-                                    .rounded(px(16.))
+                                    .rounded(px(PANEL_RADIUS))
                                     .bg(rgb(PANEL))
                                     .overflow_hidden()
                                     .child(

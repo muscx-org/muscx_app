@@ -22,6 +22,7 @@ mod playback;
 pub use muscx_core::{server, sharing};
 mod session;
 mod state_store;
+mod theme;
 mod ui;
 mod workers;
 
@@ -52,9 +53,9 @@ fn style_titlebar(window: &Window) -> anyhow::Result<()> {
         let hwnd = HWND(handle.hwnd.get() as *mut _);
         for (attribute, value) in [
             (DWMWA_USE_IMMERSIVE_DARK_MODE, 1_u32),
-            (DWMWA_CAPTION_COLOR, 0x00161616),
-            (DWMWA_TEXT_COLOR, 0x00eeeeee),
-            (DWMWA_BORDER_COLOR, 0x00222222),
+            (DWMWA_CAPTION_COLOR, theme::PANEL),
+            (DWMWA_TEXT_COLOR, theme::ACCENT),
+            (DWMWA_BORDER_COLOR, theme::ELEV),
         ] {
             // The live GPUI window owns this HWND; each attribute accepts a 32-bit value.
             unsafe {
