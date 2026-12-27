@@ -1,3 +1,30 @@
+# Validation — 2026-12-27 Favourite Songs playlist and scroll axes
+
+Favourite Songs now uses the playlist presentation: shared fallback heart artwork in the sidebar and header, owner, count and duration, Play/pause, shuffle, queue, collection search, sorting, and the existing virtualized playlist rows and sticky header. The collection remains derived from favorites and resolves available track metadata from the library, current queue and search results without duplicate songs.
+
+GPUI 0.2.2 normally maps vertical wheel input into horizontal motion over a horizontal scroller and maps horizontal input into vertical motion over a vertical scroller. Enabled its native `restrict_scroll_to_axis` style on shelves, page/panel scrollers, popovers, dialogs and virtual lists. Vertical scrolling now passes through shelves to the page; horizontal gestures/Shift+wheel move shelves independently.
+
+- Formatting, strict workspace/all-target/all-feature Clippy, workspace tests (76 passed, 7 opt-in integrations skipped), and the optimized workspace release build passed.
+- A silent native walkthrough at 1024×680 verified vertical scrolling over the overflowing Home shelf leaves its horizontal position unchanged, horizontal scrolling moves the shelf without moving the page, and subsequent vertical scrolling preserves the changed shelf position.
+- The same walkthrough verified the Favourite Songs cover/header, filtering to no matches, closing search to restore all tracks, immediate heart/count updates, the zero-song state with inactive Play, and collection playback.
+- The demo used isolated state under `outputs/favorites-scroll-demo-state` and was closed after verification. No production library or account was used.
+
+---
+
+# Validation — 2026-12-27 persistent Now Playing and queue
+
+Reviewed both user-supplied recordings as visual references. The native GPUI player now keeps Now Playing in the right card. Queue overlays that card with Next in queue; closing it restores Now Playing. Queue and lyrics controls preserve the middle page, scroll position, navigation history, and panel widths, including below the former 1200px drawer breakpoint. Lyrics expand inside Now Playing. Artist artwork and structured contributor roles use server metadata; absent lyrics do not create an empty lyrics card.
+
+Collection Play applies the existing shared dispersed shuffle when enabled and source order when disabled. Direct track selection preserves the selected occurrence in shuffle mode. Collection pause/resume works across shuffled order, and enabling shuffle keeps played history and the current occurrence intact. Clear removes only upcoming tracks; full stop/clear and manual server save/resume remain in Settings.
+
+- Formatting, strict workspace/all-target/all-feature Clippy, and all default workspace tests passed: 76 passed and 7 opt-in integrations skipped.
+- Both native Windows controller integrations passed separately. The new integration checks persistent page/history/scroll/layout, ordered/shuffled collection Play, pause without reordering, preservation of played history, rejection of stale lyrics, and clearing upcoming tracks without stopping the current song.
+- The silent demo walkthrough checked Queue open/close over the right card, album Play with shuffle on, and source-order restoration after disabling shuffle. The artist card was corrected to keep its natural height inside the scroller. The final release preview confirmed the full artist card and credits scroll normally and that closing Queue restores the previous Now Playing scroll position.
+- The optimized workspace release build passed. The updated desktop executable is `target/release/muscx_app.exe`. Previews used `--demo` and an isolated `MUSCX_STATE_DIR` under `outputs/now-playing-demo-state`; they were closed after verification.
+- Lyrics endpoint fallback and contributor metadata parsing passed synthetic tests. Live server lyrics, artist portraits, and contributor availability depend on the connected server and were not manually exercised.
+
+---
+
 # Validation — 2026-12-26 desktop release remediation
 
 The full finding-by-finding implementation record and remaining owner/hardware gates are in [DESKTOP_RELEASE_REMEDIATION.md](DESKTOP_RELEASE_REMEDIATION.md). This records a release candidate; no signed stable release was published. Existing Android working-tree edits were preserved.

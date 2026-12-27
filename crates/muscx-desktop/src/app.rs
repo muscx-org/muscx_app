@@ -42,6 +42,116 @@ mod controller_tests {
     use gpui::{AppContext, Application};
     use std::{sync::mpsc, time::Instant};
     #[test]
+    #[ignore = "requires the native Windows GPUI event loop; temporary demo state only"]
+    fn player_panels_preserve_main_page_and_collection_play_respects_shuffle() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        Application::new().run(move |cx| {
+            let view = cx.new(|cx| {
+                Muscx::new_with_store(cx, crate::state_store::StateStore::at(path), false)
+            });
+            view.update(cx, |s, cx| {
+                let tracks = s.library.tracks.clone();
+                s.navigate(Page::Albums, cx);
+                let history = s.history.clone();
+                s.detail_scroll
+                    .set_offset(gpui::point(gpui::px(0.), gpui::px(-137.)));
+                let offset = s.detail_scroll.offset();
+                let sizes = s.panel_layout.sizes(1408., true);
+                s.navigate(Page::Playing, cx);
+                assert!(s.queue_open);
+                assert_eq!(s.page, Page::Albums);
+                assert_eq!(s.history, history);
+                assert_eq!(s.detail_scroll.offset(), offset);
+                s.toggle_page(Page::Playing, cx);
+                assert!(!s.queue_open);
+                s.toggle_page(Page::Lyrics, cx);
+                assert!(s.lyrics_expanded);
+                assert_eq!(s.page, Page::Albums);
+                assert_eq!(s.history, history);
+                assert_eq!(s.detail_scroll.offset(), offset);
+                assert_eq!(s.panel_layout.sizes(1408., true).middle, sizes.middle);
+                s.shuffle = false;
+                s.play_collection(tracks.clone());
+                assert!(!s.queue_open);
+                assert!(
+                    s.queue
+                        .tracks
+                        .iter()
+                        .map(|t| &t.id)
+                        .eq(tracks.iter().map(|t| &t.id))
+                );
+                s.shuffle = true;
+                s.play_collection(tracks.clone());
+                assert!(crate::playback::same_collection(&s.queue.tracks, &tracks));
+                let shuffled: Vec<_> = s.queue.tracks.iter().map(|t| t.id.clone()).collect();
+                s.toggle_collection_play(tracks.clone());
+                assert!(!s.playing);
+                assert_eq!(
+                    s.queue
+                        .tracks
+                        .iter()
+                        .map(|t| t.id.clone())
+                        .collect::<Vec<_>>(),
+                    shuffled
+                );
+                // A subsequent ordered Play restores source order after shuffle is disabled.
+                s.shuffle = false;
+                if s.collection_matches(&tracks) {
+                    s.queue.tracks.reverse();
+                }
+                s.toggle_collection_play(tracks.clone());
+                assert!(s.playing);
+                assert!(
+                    s.queue
+                        .tracks
+                        .iter()
+                        .map(|t| &t.id)
+                        .eq(tracks.iter().map(|t| &t.id))
+                );
+                s.queue.current = Some(3);
+                let played: Vec<_> = s.queue.tracks[..4].iter().map(|t| t.id.clone()).collect();
+                s.toggle_shuffle();
+                assert_eq!(s.queue.current, Some(3));
+                assert_eq!(
+                    s.queue.tracks[..4]
+                        .iter()
+                        .map(|t| t.id.clone())
+                        .collect::<Vec<_>>(),
+                    played
+                );
+                // Metadata replies for a previous song must not replace current lyrics.
+                s.tick(cx);
+                let old_id = s.queue.now().unwrap().id.clone();
+                s.queue.current = Some(4);
+                s.tx.try_send((
+                    s.epoch,
+                    Reply::NowPlayingLyrics {
+                        track_id: old_id,
+                        result: Ok(vec![super::Lyrics {
+                            line: vec![super::LyricsLine {
+                                value: "stale".into(),
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }]),
+                    },
+                ))
+                .unwrap();
+                s.tick(cx);
+                assert!(s.now_playing_lyrics.is_empty());
+                let current = s.queue.now().unwrap().id.clone();
+                let generation = s.queue_generation;
+                s.clear_upcoming();
+                assert_eq!(s.queue.now().unwrap().id, current);
+                assert_eq!(s.queue.tracks.len(), s.queue.current.unwrap() + 1);
+                assert!(s.playing);
+                assert!(s.queue_generation > generation);
+            });
+            cx.quit();
+        });
+    }
+    #[test]
     #[ignore = "requires the native Windows GPUI event loop; uses only temporary state and synthetic accounts"]
     fn desktop_controller_rejects_late_work_and_preserves_pause_and_account_boundaries() {
         let dir = tempfile::tempdir().unwrap_or_else(|_| panic!("synthetic setup or reply failed"));
@@ -66,7 +176,7 @@ mod controller_tests {
                 s.set_queue_open(false);
                 assert_eq!(s.queue_preference, Some(false));
                 s.reset_layout();
-                assert!(s.queue_open);
+                assert!(!s.queue_open);
                 assert_eq!(s.queue_preference, None);
                 // Failed writes retain the draft and do not change the visible server playlist.
                 let original = s.library.playlists[0].clone();
@@ -323,6 +433,10 @@ pub enum Reply {
     Cover(String, Result<(Vec<u8>, u32), String>),
     SessionSaved(Result<(), String>),
     Artist(String, Result<Artist, String>),
+    NowPlayingLyrics {
+        track_id: String,
+        result: Result<Vec<Lyrics>, String>,
+    },
     QueueSaved {
         generation: u64,
         index_based: bool,
@@ -414,6 +528,9 @@ pub struct Muscx {
     pub shuffle: bool,
     pub repeat: u8,
     pub queue_open: bool,
+    pub lyrics_expanded: bool,
+    pub now_playing_lyrics: Vec<Lyrics>,
+    now_playing_request: Option<(u64, String)>,
     pub library_menu_open: bool,
     pub favorites: HashSet<String>,
     pub selected_artist: String,
@@ -664,6 +781,9 @@ impl Muscx {
             shuffle: false,
             repeat: 0,
             queue_open: false,
+            lyrics_expanded: false,
+            now_playing_lyrics: Vec::new(),
+            now_playing_request: None,
             library_menu_open: false,
             favorites: HashSet::from(["demo-0-0".into()]),
             selected_artist: "Clara Vance".into(),
@@ -786,7 +906,7 @@ impl Muscx {
         state.list_view = prefs.list_view;
         state.sort = prefs.sort.min(3);
         state.queue_preference = prefs.queue_preference;
-        state.queue_open = state.queue_preference.unwrap_or(false);
+        state.queue_open = false;
         state.compact_sidebar = prefs.compact_sidebar;
         state.reduced_motion = prefs.reduced_motion;
         state.show_rediscovery = prefs.show_rediscovery;
@@ -797,6 +917,17 @@ impl Muscx {
         state
     }
     pub fn toggle_page(&mut self, page: Page, cx: &mut Context<Self>) {
+        if page == Page::Playing {
+            self.set_queue_open(!self.queue_open);
+            cx.notify();
+            return;
+        }
+        if page == Page::Lyrics {
+            self.lyrics_expanded = !self.lyrics_expanded;
+            self.set_queue_open(false);
+            cx.notify();
+            return;
+        }
         if self.page == page {
             if self.history.is_empty() {
                 self.navigate(Page::Home, cx);
@@ -807,7 +938,23 @@ impl Muscx {
             self.navigate(page, cx);
         }
     }
+    pub fn lyrics_match_current(&self) -> bool {
+        self.queue.now().is_some_and(|track| {
+            self.now_playing_request.as_ref() == Some(&(self.epoch, track.id.clone()))
+        })
+    }
     pub fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
+        // Player controls never replace or reset the main library page.
+        if matches!(page, Page::Playing | Page::Lyrics) {
+            if page == Page::Playing {
+                self.set_queue_open(true);
+            } else {
+                self.lyrics_expanded = true;
+                self.set_queue_open(false);
+            }
+            cx.notify();
+            return;
+        }
         self.selected_tracks.clear();
         self.track_selection_anchor = None;
         self.context_track = None;
@@ -973,6 +1120,7 @@ impl Muscx {
         cx.notify();
     }
     pub fn play_artist(&mut self, shuffle: bool) {
+        let shuffle = shuffle || self.shuffle;
         let Some(server) = self.server.clone() else {
             let tracks = self
                 .library
@@ -983,8 +1131,7 @@ impl Muscx {
             if shuffle {
                 self.play_shuffled(tracks);
             } else {
-                self.shuffle = false;
-                self.play_tracks(tracks, 0);
+                self.play_collection(tracks);
             }
             return;
         };
@@ -1057,17 +1204,21 @@ impl Muscx {
         if tracks.is_empty() {
             return;
         }
-        if self
-            .queue
-            .tracks
-            .iter()
-            .map(|track| &track.id)
-            .eq(tracks.iter().map(|track| &track.id))
-        {
+        if self.collection_matches(&tracks) {
             self.toggle_play();
         } else {
-            self.play_tracks(tracks, 0);
+            self.play_collection(tracks);
         }
+    }
+    pub fn collection_matches(&self, tracks: &[Track]) -> bool {
+        crate::playback::same_collection(&self.queue.tracks, tracks)
+            && (self.shuffle
+                || self
+                    .queue
+                    .tracks
+                    .iter()
+                    .map(|track| &track.id)
+                    .eq(tracks.iter().map(|track| &track.id)))
     }
     pub(crate) fn work(&self, work: impl FnOnce() -> Reply + Send + 'static) -> bool {
         let tx = self.tx.clone();
@@ -1495,8 +1646,6 @@ impl Muscx {
                                 }
                                 self.library.ingest_tracks(&self.queue.tracks);
                             }
-                            self.queue_open =
-                                self.queue_preference.unwrap_or(self.queue.now().is_some());
                             let starred_server = server.clone();
                             let revision = self.favorite_revision;
                             self.work(move || {
@@ -1751,8 +1900,7 @@ impl Muscx {
                                 if shuffle {
                                     self.play_shuffled(tracks);
                                 } else {
-                                    self.shuffle = false;
-                                    self.play_tracks(tracks, 0);
+                                    self.play_collection(tracks);
                                 }
                             }
                             Ok(_) => self.message("This artist has no playable tracks", true),
@@ -1913,6 +2061,13 @@ impl Muscx {
                         Err(reason) => self.fail_incoming(&reason),
                     }
                 }
+                Reply::NowPlayingLyrics { track_id, result } => {
+                    if self.now_playing_request.as_ref() == Some(&(self.epoch, track_id.clone()))
+                        && self.queue.now().is_some_and(|track| track.id == track_id)
+                    {
+                        self.now_playing_lyrics = result.unwrap_or_default();
+                    }
+                }
                 Reply::Cover(id, result) => {
                     let image = result.ok().and_then(|(bytes, color)| {
                         let format = gpui_image_format(&bytes)?;
@@ -1932,6 +2087,24 @@ impl Muscx {
             }
         }
         self.covers.borrow_mut().prune();
+        let current_key = self.queue.now().map(|track| (self.epoch, track.id.clone()));
+        if current_key != self.now_playing_request {
+            self.now_playing_request = current_key;
+            self.now_playing_lyrics.clear();
+            self.lyrics_expanded = false;
+            changed = true;
+            if let (Some(server), Some(track)) = (self.server.clone(), self.queue.now().cloned()) {
+                for credit in self.playing_album_artists(&track) {
+                    self.request_artist(&credit.id);
+                }
+                if !self.work(move || Reply::NowPlayingLyrics {
+                    track_id: track.id.clone(),
+                    result: server.lyrics(&track, true).map_err(|e| e.to_string()),
+                }) {
+                    self.now_playing_request = None;
+                }
+            }
+        }
         if let Some(server) = self.server.clone() {
             let requests = self.artwork_requests.borrow_mut().begin();
             for id in requests {
@@ -2264,9 +2437,6 @@ impl Muscx {
         self.start_current_at(0., true);
     }
     pub fn start_current_at(&mut self, position_secs: f64, autoplay: bool) {
-        if self.queue_preference.is_none() {
-            self.queue_open = self.queue.now().is_some();
-        }
         self.queue_generation = self.queue_generation.wrapping_add(1);
         self.playback.invalidate();
         self.cancel_incoming_work();
@@ -2810,6 +2980,23 @@ impl Muscx {
         });
     }
     pub fn play_tracks(&mut self, tracks: Vec<Track>, start: usize) {
+        let (tracks, start) = crate::playback::playback_order(
+            tracks,
+            Some(start),
+            self.shuffle,
+            muscx_core::shuffle::random_seed(),
+        );
+        self.queue.replace(tracks, start);
+        self.start_current();
+        self.queue_changed();
+    }
+    pub fn play_collection(&mut self, tracks: Vec<Track>) {
+        let (tracks, start) = crate::playback::playback_order(
+            tracks,
+            None,
+            self.shuffle,
+            muscx_core::shuffle::random_seed(),
+        );
         self.queue.replace(tracks, start);
         self.start_current();
         self.queue_changed();
@@ -2847,11 +3034,9 @@ impl Muscx {
         if tracks.is_empty() {
             return;
         }
-        let seed = muscx_core::shuffle::random_seed();
-        let shuffled = muscx_core::shuffle::dispersed_shuffle_tracks(&tracks, seed);
-        let count = shuffled.len();
+        let count = tracks.len();
         self.shuffle = true;
-        self.play_tracks(shuffled, 0);
+        self.play_collection(tracks);
         self.message(
             format!(
                 "Shuffled {} into queue",
@@ -2862,25 +3047,20 @@ impl Muscx {
     }
     pub fn toggle_shuffle(&mut self) {
         self.shuffle = !self.shuffle;
-        if self.shuffle && self.queue.tracks.len() > 2 {
-            let current_idx = self.queue.current.unwrap_or(0);
-            if let Some(current_track) = self.queue.tracks.get(current_idx).cloned() {
-                let others: Vec<Track> = self
-                    .queue
-                    .tracks
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, _)| *i != current_idx)
-                    .map(|(_, t)| t.clone())
-                    .collect();
-                let seed = muscx_core::shuffle::random_seed();
-                let mut reordered = Vec::with_capacity(self.queue.tracks.len());
-                reordered.push(current_track);
-                reordered.extend(muscx_core::shuffle::dispersed_shuffle_tracks(&others, seed));
-                self.queue.tracks = reordered;
-                self.queue.current = Some(0);
-                self.queue_changed();
-            }
+        if self.shuffle {
+            let first = self
+                .queue
+                .current
+                .map_or(0, |index| index + 1)
+                .min(self.queue.tracks.len());
+            let upcoming = muscx_core::shuffle::dispersed_shuffle_tracks(
+                &self.queue.tracks[first..],
+                muscx_core::shuffle::random_seed(),
+            );
+            self.queue.tracks.truncate(first);
+            self.queue.tracks.extend(upcoming);
+            self.queue_generation = self.queue_generation.wrapping_add(1);
+            self.queue_changed();
         }
         self.checkpoint();
     }
@@ -2941,6 +3121,17 @@ impl Muscx {
             ]);
         }
     }
+    pub fn favorite_tracks(&self) -> Vec<Track> {
+        let mut seen = HashSet::new();
+        self.library
+            .tracks
+            .iter()
+            .chain(self.queue.tracks.iter())
+            .chain(self.search_results.tracks.iter())
+            .filter(|track| self.favorites.contains(&track.id) && seen.insert(&track.id))
+            .cloned()
+            .collect()
+    }
     pub fn favorite(&mut self, id: String) {
         if self.favorite_pending.contains(&id) {
             return;
@@ -2975,6 +3166,12 @@ impl Muscx {
         self.stop_audio();
         self.queue = Queue::default();
         self.progress = 0.;
+        self.queue_changed();
+    }
+    pub fn clear_upcoming(&mut self) {
+        let keep = self.queue.current.map_or(0, |index| index + 1);
+        self.queue.tracks.truncate(keep);
+        self.queue_generation = self.queue_generation.wrapping_add(1);
         self.queue_changed();
     }
     pub fn remove_queue(&mut self, index: usize) {
@@ -3342,6 +3539,7 @@ impl Muscx {
             self.close_popup(window, cx);
             self.devices_open = false;
             self.library_menu_open = false;
+            self.set_queue_open(false);
             cx.notify();
             return;
         }
@@ -3379,7 +3577,7 @@ impl Muscx {
             "6" => self.navigate(Page::Discover, cx),
             "," => self.toggle_page(Page::Settings, cx),
             "l" => self.toggle_page(Page::Lyrics, cx),
-            "p" => self.navigate(Page::Playing, cx),
+            "p" => self.set_queue_open(!self.queue_open),
             "r" => self.repeat = (self.repeat + 1) % 3,
             "s" => self.toggle_shuffle(),
             _ => return,

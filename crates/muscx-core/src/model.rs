@@ -12,6 +12,12 @@ pub struct Track {
     #[serde(default)]
     pub artists: Vec<ArtistCredit>,
     #[serde(default)]
+    pub album_artist: String,
+    #[serde(default)]
+    pub album_artists: Vec<ArtistCredit>,
+    #[serde(default)]
+    pub contributors: Vec<Contributor>,
+    #[serde(default)]
     pub album: String,
     #[serde(default)]
     pub album_id: String,
@@ -110,6 +116,17 @@ pub struct ArtistCredit {
     #[serde(default)]
     pub id: String,
     pub name: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Contributor {
+    #[serde(default)]
+    pub role: String,
+    #[serde(default)]
+    pub sub_role: String,
+    #[serde(default)]
+    pub artist: ArtistCredit,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -727,6 +744,26 @@ impl Queue {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn song_metadata_preserves_album_artists_and_contributor_roles() {
+        let track: super::Track = serde_json::from_str(
+            r#"{
+            "id":"song", "title":"Example", "albumArtist":"Album Artist",
+            "albumArtists":[{"id":"album-artist", "name":"Album Artist"}],
+            "contributors":[{"role":"composer", "subRole":"piano",
+                "artist":{"id":"composer", "name":"Composer"}}]
+        }"#,
+        )
+        .unwrap();
+        assert_eq!(track.album_artists[0].id, "album-artist");
+        assert_eq!(track.contributors[0].role, "composer");
+        assert_eq!(track.contributors[0].sub_role, "piano");
+        assert_eq!(track.contributors[0].artist.name, "Composer");
+        let minimal: super::Track =
+            serde_json::from_str(r#"{"id":"old", "title":"Older server"}"#).unwrap();
+        assert!(minimal.album_artists.is_empty());
+        assert!(minimal.contributors.is_empty());
+    }
     #[test]
     fn enqueue_selects_the_first_occurrence_without_disturbing_an_existing_one() {
         use super::*;

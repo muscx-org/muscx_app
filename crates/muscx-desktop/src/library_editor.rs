@@ -318,7 +318,7 @@ impl Muscx {
         self.panel_layout = Default::default();
         self.compact_sidebar = false;
         self.queue_preference = None;
-        self.queue_open = self.queue.now().is_some();
+        self.queue_open = false;
     }
     pub fn prepare_popup(
         &mut self,
