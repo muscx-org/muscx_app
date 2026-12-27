@@ -1,0 +1,161 @@
+name: Relay Docker image
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  build:
+    name: Build and test Linux amd64
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      image-id: ${{ steps.image.outputs.imageid }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install the repository's Rust toolchain
+        shell: bash
+        run: |
+          toolchain="$(python -c 'import tomllib; print(tomllib.load(open("rust-toolchain.toml", "rb"))["toolchain"]["channel"])')"
+          rustup toolchain install "$toolchain" --profile minimal --component rustfmt --component clippy
+      - name: Cache host Cargo dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/debug
+          key: relay-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}-${{ github.sha }}
+          restore-keys: |
+            relay-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}-
+      - name: Check formatting, lint and relay/core tests
+        shell: bash
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy -p muscx-core -p muscx-relay --all-targets --locked -- -D warnings
+          cargo test -p muscx-core -p muscx-relay --locked
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Read the relay version
+        id: version
+        shell: bash
+        run: |
+          version="$(cargo metadata --no-deps --locked --format-version 1 | python -c 'import json, sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "muscx-relay"))')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build and load the candidate image
+        id: image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: crates/muscx-relay/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: muscx-relay:ci
+          pull: true
+          provenance: false
+          labels: |
+            org.opencontainers.image.title=muscx-relay
+            org.opencontainers.image.description=Experimental muscx WebSocket Connect relay
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}-alpha
+            org.opencontainers.image.licenses=LGPL-2.1-or-later
+          cache-from: type=gha,scope=muscx-relay-amd64
+          cache-to: type=gha,scope=muscx-relay-amd64,mode=max
+      - name: Check health, token enforcement and two-device handoff
+        shell: bash
+        run: bash scripts/test-relay-container.sh muscx-relay:ci
+      - name: Export the exact tested image
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          IMAGE_ID: ${{ steps.image.outputs.imageid }}
+        run: |
+          mkdir -p outputs/relay-image
+          cd outputs/relay-image
+          docker save "$IMAGE_ID" --output image.tar
+          sha256sum image.tar > image.tar.sha256
+      - name: Upload the tested image for delivery
+        id: upload
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: muscx-relay-image-${{ github.run_id }}-${{ github.run_attempt }}
+          path: outputs/relay-image/image.tar*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish alpha to GHCR
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      EXPECTED_IMAGE_ID: ${{ needs.build.outputs.image-id }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: image
+      - name: Verify the tested image and source identity
+        shell: bash
+        working-directory: image
+        run: |
+          sha256sum --check image.tar.sha256
+          docker load --input image.tar
+          test "$(docker image inspect "$EXPECTED_IMAGE_ID" --format '{{.Id}}')" = "$EXPECTED_IMAGE_ID"
+          test "$(docker image inspect "$EXPECTED_IMAGE_ID" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+          test "$(docker image inspect "$EXPECTED_IMAGE_ID" --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
+          test "$(docker image inspect "$EXPECTED_IMAGE_ID" --format '{{.Config.User}}')" = muscx
+      - name: Confirm this is still the main branch revision
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo 'A newer main commit superseded this alpha candidate.' >&2
+            exit 1
+          fi
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish the commit tag and alpha tag
+        shell: bash
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/muscx-relay"
+          docker tag "$EXPECTED_IMAGE_ID" "$image:sha-$GITHUB_SHA"
+          docker push "$image:sha-$GITHUB_SHA"
+          docker tag "$EXPECTED_IMAGE_ID" "$image:alpha"
+          docker push "$image:alpha"
+          docker pull "$image:alpha"
+          test "$(docker image inspect "$image:alpha" --format '{{.Id}}')" = "$EXPECTED_IMAGE_ID"
+          digest="$(docker image inspect "$image:alpha" --format '{{index .RepoDigests 0}}')"
+          {
+            echo '### Relay alpha published'
+            echo "Image: \`$image:alpha\`"
+            echo "Commit tag: \`$image:sha-$GITHUB_SHA\`"
+            echo "Digest: \`$digest\`"
+            echo 'Platform: linux/amd64. Health, authentication and two-device handoff passed before publishing.'
+          } >> "$GITHUB_STEP_SUMMARY"

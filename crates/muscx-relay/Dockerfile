@@ -15,6 +15,7 @@ RUN apt-get update \
     && useradd --system --uid 10001 --no-create-home muscx
 
 COPY --from=builder /src/target/release/muscx-relay /usr/local/bin/muscx-relay
+COPY LICENSE /usr/share/licenses/muscx-relay/LICENSE
 
 ENV MUSCX_RELAY_BIND=0.0.0.0:8787
 EXPOSE 8787

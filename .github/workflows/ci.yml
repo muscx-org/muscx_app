@@ -35,20 +35,10 @@ jobs:
           esac
 
   relay-container:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: 1.99.1
-      - run: docker build -f crates/muscx-relay/Dockerfile -t muscx-relay:ci .
-      - name: Health and two-device claim/handoff against the image
-        shell: bash
-        run: |
-          docker run -d --name relay -p 127.0.0.1:8787:8787 muscx-relay:ci
-          trap 'docker logs relay; docker stop -t 5 relay; docker rm relay' EXIT
-          curl --fail --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8787/health
-          MUSCX_RELAY_TEST_URL='ws://127.0.0.1:8787/ws?room=ci' cargo test -p muscx-relay --locked websocket_handoff_round_trip
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/relay-image.yml
 
   rust:
     runs-on: ubuntu-latest
