@@ -2,6 +2,7 @@ package com.muscx.player.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -2908,7 +2909,7 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
 
         if (current != null) {
             Box(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = 16.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 CoverArt(
@@ -2929,9 +2930,14 @@ fun NowPlayingScreen(vm: MuscxViewModel, ui: PlayerUiState, connect: ConnectUiSt
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             current.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            maxLines = 2,
+                            style =
+                                MaterialTheme.typography.headlineSmall.copy(
+                                    fontSize = 22.sp,
+                                    lineHeight = 28.sp,
+                                ),
+                            maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
