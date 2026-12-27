@@ -37,7 +37,8 @@ def serve():
                 requests.append(tls.recv(4096))
                 tls.sendall(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
         except ssl.SSLError as error:
-            errors.append(error.reason)
+            # Windows TLS backends can abort without an OpenSSL reason name.
+            errors.append(str(error))
         except OSError:
             pass
         finally:
@@ -50,12 +51,29 @@ env = os.environ.copy()
 env["MUSCX_TEST_LIBMPV"] = str(runtime)
 env["MUSCX_TEST_INVALID_TLS_URL"] = f"https://127.0.0.1:{port}/synthetic.wav"
 try:
+    # Prove the fixture can complete TLS and serve HTTP when its certificate is
+    # explicitly trusted. A broken server must not make the rejection test pass.
+    trusted = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    trusted.load_verify_locations(cafile=fixture / "cert.pem")
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as stream:
+        with trusted.wrap_socket(stream, server_hostname="127.0.0.1") as tls:
+            tls.sendall(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            assert tls.recv(4096).startswith(b"HTTP/1.1 404"), "TLS fixture is unhealthy"
+    assert len(requests) == 1 and not errors
+    requests.clear()
+
     result = subprocess.run(
         ["cargo", "test", "--workspace", "--all-features", "--locked", "--offline",
          "libmpv_rejects_untrusted_tls", "--", "--ignored", "--test-threads=1"], cwd=root, env=env)
     assert result.returncode == 0
+    stop.set()
+    listener.close()
+    thread.join(timeout=6)
+    assert not thread.is_alive(), "TLS fixture did not finish"
     assert errors, "No handshake attempted; a native error alone is insufficient"
-    assert any("UNKNOWN_CA" in e or "CERTIFICATE" in e for e in errors), errors
+    # TLS 1.3 can complete the server side before the client's certificate
+    # validation alert arrives. Require the observed SSL abort before HTTP,
+    # rather than a backend-specific alert name or server handshake state.
     assert not requests, "Untrusted TLS certificate was accepted"
     print("Verified: untrusted certificate rejected before any HTTP request.")
 finally:
